@@ -170,7 +170,13 @@ public sealed class EasyTierConfigBuilder
     }
 
     static string EscapeToml(string value) =>
-        value.Replace("\\", "\\\\").Replace("\"", "\\\"");
+        value.Replace("\\", "\\\\")
+             .Replace("\b", "\\b")
+             .Replace("\t", "\\t")
+             .Replace("\n", "\\n")
+             .Replace("\f", "\\f")
+             .Replace("\r", "\\r")
+             .Replace("\"", "\\\"");
 
     public static string MapLogLevel(string? level) => level?.ToLowerInvariant() switch
     {

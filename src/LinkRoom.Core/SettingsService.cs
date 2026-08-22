@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
@@ -53,14 +54,29 @@ public sealed class SettingsService
                 return JsonSerializer.Deserialize<AppSettings>(json, JsonOpts) ?? new AppSettings();
             }
         }
-        catch { /* corrupt */ }
+        catch (Exception ex) when (ex is JsonException or IOException)
+        {
+            // Swallow intentionally: corrupt or unreadable file should fall back to defaults
+        }
         return new AppSettings();
     }
 
     public void Save(AppSettings settings)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath)!);
-        File.WriteAllText(_settingsPath, JsonSerializer.Serialize(settings, JsonOpts));
+        var dir = Path.GetDirectoryName(_settingsPath)!;
+        Directory.CreateDirectory(dir);
+        var json = JsonSerializer.Serialize(settings, JsonOpts);
+        var tmp = _settingsPath + ".tmp";
+        try
+        {
+            File.WriteAllText(tmp, json, new UTF8Encoding(false));
+            File.Move(tmp, _settingsPath, true);
+        }
+        catch
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            throw;
+        }
     }
 
     public void AddRoomHistory(string roomId)
@@ -75,7 +91,13 @@ public sealed class SettingsService
 
     public static string SanitizeLog(string line)
     {
-        line = SecretRegex.Replace(line, "$1[REDACTED]");
+        line = SecretRegex.Replace(line, m =>
+        {
+            if (m.Groups[1].Success) return m.Groups[1].Value + "[REDACTED]";
+            if (m.Groups[3].Success) return m.Groups[3].Value + "[REDACTED]";
+            if (m.Groups[5].Success) return m.Groups[5].Value + "[REDACTED]";
+            return m.Value;
+        });
         return IpMaskRegex.Replace(line, "$1.xxx");
     }
 }

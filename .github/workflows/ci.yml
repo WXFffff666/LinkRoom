@@ -2,12 +2,20 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # 任意分支/标签提交直接触发（满足“提交即自动”）
+    branches: ["**"]
+    tags: ["**"]
   pull_request:
-    branches: [main]
+    branches: ["**"]
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+# 同分支重复推送自动取消前一次运行
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -20,6 +28,14 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
 
       - name: Fetch EasyTier runtime
         shell: pwsh
@@ -35,7 +51,17 @@ jobs:
         run: dotnet publish src/LinkRoom/LinkRoom.csproj -c Release -o publish --no-restore
 
       - name: Run tests
-        run: dotnet test LinkRoom.sln -c Release --no-build
+        run: dotnet test LinkRoom.sln -c Release --no-build --logger "trx;LogFileName=test-results.trx" --collect:"XPlat Code Coverage"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: |
+            **/TestResults/**/*
+            **/coverage.cobertura.xml
+          if-no-files-found: ignore
 
       - name: Smoke test (EasyTier P2P mesh, no TUN)
         shell: pwsh
@@ -47,3 +73,12 @@ jobs:
           $exe = Get-Item publish/LinkRoom.exe
           Write-Host "LinkRoom.exe size: $([math]::Round($exe.Length / 1MB, 2)) MB"
           if ($exe.Length -lt 10MB) { throw "Published exe too small — build may have failed" }
+          Get-FileHash publish/LinkRoom.exe -Algorithm SHA256 | Format-List
+
+      - name: Upload publish artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LinkRoom-win-x64
+          path: publish/LinkRoom.exe
+          if-no-files-found: error
+          retention-days: 7

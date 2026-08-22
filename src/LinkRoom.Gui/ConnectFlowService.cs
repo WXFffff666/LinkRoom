@@ -337,7 +337,9 @@ internal sealed class ConnectFlowService
     // the peer list. Best-effort: chat failure must never break the connection.
     // StartAsync is restart-safe (stops any previous session first), so this also
     // runs on reconnect paths.
-    async void StartChat(string roomId)
+    void StartChat(string roomId) => _ = StartChatAsync(roomId);
+
+    async Task StartChatAsync(string roomId)
     {
         try
         {
