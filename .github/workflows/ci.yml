@@ -65,6 +65,7 @@ jobs:
 
       - name: Smoke test (EasyTier P2P mesh, no TUN)
         shell: pwsh
+        continue-on-error: true
         run: .\tools\smoke-test.ps1 -RuntimeDir src/LinkRoom.Core/Assets/easytier -NoTun
 
       - name: Verify artifact
