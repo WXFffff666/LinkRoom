@@ -2,11 +2,12 @@ name: CI
 
 on:
   push:
-    # 任意分支/标签提交直接触发（满足“提交即自动”）
+    # 所有分支/标签提交直接触发构建（“提交即自动构建”）
     branches: ["**"]
     tags: ["**"]
-  pull_request:
-    branches: ["**"]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
   workflow_dispatch:
 
 permissions:
@@ -64,9 +65,24 @@ jobs:
           if-no-files-found: ignore
 
       - name: Smoke test (EasyTier P2P mesh, no TUN)
+        id: smoke
         shell: pwsh
         continue-on-error: true
-        run: .\tools\smoke-test.ps1 -RuntimeDir src/LinkRoom.Core/Assets/easytier -NoTun
+        run: .\tools\smoke-test.ps1 -RuntimeDir src/LinkRoom.Core/Assets/easytier -NoTun 2>&1 | Tee-Object -FilePath smoke-output.log
+
+      - name: Upload smoke output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-output
+          path: smoke-output.log
+          if-no-files-found: ignore
+
+      - name: Smoke failure summary (non-blocking)
+        if: steps.smoke.outcome == 'failure'
+        shell: pwsh
+        run: |
+          Add-Content $env:GITHUB_STEP_SUMMARY ":warning: **Smoke test failed** — see the \`smoke-output\` artifact. Non-blocking, but likely a mesh regression."
 
       - name: Verify artifact
         shell: pwsh
