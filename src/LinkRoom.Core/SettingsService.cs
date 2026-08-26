@@ -54,9 +54,10 @@ public sealed class SettingsService
                 return JsonSerializer.Deserialize<AppSettings>(json, JsonOpts) ?? new AppSettings();
             }
         }
-        catch (Exception ex) when (ex is JsonException or IOException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or SecurityException)
         {
-            // Swallow intentionally: corrupt or unreadable file should fall back to defaults
+            // Swallow intentionally: corrupt, unreadable, or access-denied file should fall back to defaults
+            // (AV/ACL/quota 边缘情况不应让启动崩溃)
         }
         return new AppSettings();
     }
@@ -66,7 +67,8 @@ public sealed class SettingsService
         var dir = Path.GetDirectoryName(_settingsPath)!;
         Directory.CreateDirectory(dir);
         var json = JsonSerializer.Serialize(settings, JsonOpts);
-        var tmp = _settingsPath + ".tmp";
+        // 每次保存用唯一 tmp，避免并发 Save 交错写同一 tmp 文件导致损坏
+        var tmp = $"{_settingsPath}.{Guid.NewGuid():N}.tmp";
         try
         {
             File.WriteAllText(tmp, json, new UTF8Encoding(false));
