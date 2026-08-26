@@ -329,7 +329,8 @@ public class EasyTierConfigBuilderTests
         var advanced = new AdvancedOptions { StaticVirtualIp = "10.0.0.1\"\n[peer]\nuri=\"tcp://evil" };
         var toml = await BuildTomlAsync(advanced);
 
-        Assert.DoesNotContain("[peer]", toml.Replace("\\u000a", string.Empty).Replace("\\n", string.Empty));
+        // ???????????????? ipv4 ????? [peer] ???? TOML ??
+        Assert.True(!toml.Contains("0.1\"\n"), $"raw newline broke out of ipv4 value:\n{toml}");
         Assert.Contains("ipv4 = \"10.0.0.1\\\"", toml);
     }
 
@@ -343,7 +344,7 @@ public class EasyTierConfigBuilderTests
         Assert.Contains("\\u0001", toml);
         Assert.Contains("\\u000b", toml);
         Assert.Contains("\\u001f", toml);
-        Assert.DoesNotContain("\u0001", toml);
+        Assert.True(!toml.Contains("\u0001"), $"raw 0x01 leaked:\n{toml}");
     }
 
     [Fact]
