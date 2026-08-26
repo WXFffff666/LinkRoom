@@ -54,7 +54,7 @@ public sealed class SettingsService
                 return JsonSerializer.Deserialize<AppSettings>(json, JsonOpts) ?? new AppSettings();
             }
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or SecurityException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
             // Swallow intentionally: corrupt, unreadable, or access-denied file should fall back to defaults
             // (AV/ACL/quota 边缘情况不应让启动崩溃)
