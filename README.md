@@ -2,7 +2,7 @@
 
 Windows 便携式 P2P 游戏联机工具。单 exe 发布，数据存储在 exe 同目录 `LinkRoomData/`。
 
-**当前版本：v1.17.0**
+**当前版本：v1.17.1**
 
 ## 多语言（i18n）
 
@@ -140,6 +140,15 @@ git tag v1.17.0 && git push origin v1.17.0
 详见 [docs/RELEASE.md](docs/RELEASE.md)
 
 ## 版本历史
+
+### v1.17.1
+
+**安全与加固**
+
+- TOML 注入收尾：`StaticVirtualIp` 写入配置前统一转义（含全部 C0 控制字符 `\u00XX` 形式），保存/连接路径新增 IP 格式校验（空值 = DHCP 合法）
+- 设置加载 catch 过滤扩展 `UnauthorizedAccessException` / `SecurityException`（AV/ACL 边缘不再崩溃）；保存 tmp 文件唯一化，防并发交错写损坏
+- CI smoke 失败输出持久化（artifact + step summary 警告），push 触发忽略 docs 变更、移除冗余 pull_request 双构建
+- 移除无效的 `Directory.Publish.props` 并修正 csproj 误导性注释
 
 ### v1.17.0
 
