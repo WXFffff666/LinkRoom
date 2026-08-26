@@ -28,6 +28,17 @@ public static class ConfigValidator
         return (true, null);
     }
 
+    /// <summary>
+    /// 静态虚拟 IP 在保存/连接前校验（空值合法 = DHCP）。
+    /// 防止畸形值进入 TOML 配置（EasyTierConfigBuilder 会原样写入 ipv4 字段）。
+    /// </summary>
+    public static (bool Ok, string? Error) ValidateStaticVirtualIp(string? ip)
+    {
+        if (string.IsNullOrWhiteSpace(ip)) return (true, null); // 空 = DHCP
+        if (!System.Net.IPAddress.TryParse(ip.Trim(), out _)) return (false, "静态虚拟 IP 格式无效（如 10.0.0.1）");
+        return (true, null);
+    }
+
     public static (bool Ok, string? Error) ValidateAll(string? roomId, int port, int mtu, string? password)
     {
         foreach (var (ok, err) in new[] { ValidateRoomId(roomId), ValidatePort(port), ValidateMtu(mtu), ValidatePassword(password) })

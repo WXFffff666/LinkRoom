@@ -98,6 +98,8 @@ internal sealed class ConnectFlowService
     internal async Task ConnectInternalAsync(RoomOptions room, bool isReconnect = false)
     {
         var (valid, err) = ConfigValidator.ValidateAll(room.RoomId, _vm.ListenerPort, _vm.Mtu, room.Password);
+        if (valid)
+            (valid, err) = ConfigValidator.ValidateStaticVirtualIp(_vm.StaticVirtualIp);
         if (!valid)
         {
             _vm.StatusText = "参数无效";

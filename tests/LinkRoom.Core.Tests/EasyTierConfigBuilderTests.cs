@@ -321,4 +321,40 @@ public class EasyTierConfigBuilderTests
             cfg.Cleanup();
         }
     }
+
+    [Fact]
+    public async Task BuildToml_StaticVirtualIp_WithQuoteAndNewline_IsEscaped()
+    {
+        // 注入尝试：值中带双引号与换行，必须被转义而不是原样写入 TOML
+        var advanced = new AdvancedOptions { StaticVirtualIp = "10.0.0.1\"\n[peer]\nuri=\"tcp://evil" };
+        var toml = await BuildTomlAsync(advanced);
+
+        Assert.DoesNotContain("[peer]", toml.Replace("\\u000a", string.Empty).Replace("\\n", string.Empty));
+        Assert.Contains("ipv4 = \"10.0.0.1\\\"", toml);
+    }
+
+    [Fact]
+    public async Task BuildToml_EscapeToml_CoversAllC0ControlChars()
+    {
+        // \u0000-\u001F 全部控制字符都必须以 \u00XX 形式出现，而非原始字节
+        var advanced = new AdvancedOptions { StaticVirtualIp = "10.0.0.1\u0001\u000B\u001F" };
+        var toml = await BuildTomlAsync(advanced);
+
+        Assert.Contains("\\u0001", toml);
+        Assert.Contains("\\u000b", toml);
+        Assert.Contains("\\u001f", toml);
+        Assert.DoesNotContain("\u0001", toml);
+    }
+
+    [Fact]
+    public void ValidateStaticVirtualIp_EmptyIsAllowed_InvalidRejected()
+    {
+        // 空 = DHCP，合法
+        Assert.True(LinkRoom.Core.ConfigValidator.ValidateStaticVirtualIp("").Ok);
+        Assert.True(LinkRoom.Core.ConfigValidator.ValidateStaticVirtualIp(null).Ok);
+        Assert.True(LinkRoom.Core.ConfigValidator.ValidateStaticVirtualIp(" 10.0.0.1 ").Ok);
+
+        Assert.False(LinkRoom.Core.ConfigValidator.ValidateStaticVirtualIp("not-an-ip").Ok);
+        Assert.False(LinkRoom.Core.ConfigValidator.ValidateStaticVirtualIp("999.999.999.999").Ok);
+    }
 }

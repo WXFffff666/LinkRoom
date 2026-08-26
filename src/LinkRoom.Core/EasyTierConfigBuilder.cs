@@ -47,7 +47,7 @@ public sealed class EasyTierConfigBuilder
 
         sb.AppendLine("[flags]");
         if (!string.IsNullOrWhiteSpace(advanced.StaticVirtualIp))
-            sb.AppendLine($"ipv4 = \"{advanced.StaticVirtualIp}\"");
+            sb.AppendLine($"ipv4 = \"{EscapeToml(advanced.StaticVirtualIp)}\"");
         else
             sb.AppendLine("dhcp = true");
 
@@ -169,14 +169,20 @@ public sealed class EasyTierConfigBuilder
         return sb.ToString();
     }
 
-    static string EscapeToml(string value) =>
-        value.Replace("\\", "\\\\")
-             .Replace("\b", "\\b")
-             .Replace("\t", "\\t")
-             .Replace("\n", "\\n")
-             .Replace("\f", "\\f")
-             .Replace("\r", "\\r")
-             .Replace("\"", "\\\"");
+    static string EscapeToml(string value)
+    {
+        // TOML basic string：转义反斜杠/双引号，并把所有 C0 控制字符（< 0x20）
+        // 统一写成 \u00XX —— 链式 Replace 会漏掉 \u0000-\u0008、VT(0x0B)、\u000E-\u001F。
+        var sb = new System.Text.StringBuilder(value.Length + 8);
+        foreach (var ch in value)
+        {
+            if (ch == '\\') sb.Append("\\\\");
+            else if (ch == '"') sb.Append("\\\"");
+            else if (ch < 0x20) sb.Append("\\u").Append(((int)ch).ToString("x4"));
+            else sb.Append(ch);
+        }
+        return sb.ToString();
+    }
 
     public static string MapLogLevel(string? level) => level?.ToLowerInvariant() switch
     {
