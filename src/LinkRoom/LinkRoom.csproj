@@ -9,7 +9,8 @@
     <AssemblyName>LinkRoom</AssemblyName>
     <Version>1.17.1</Version>
     <NoWarn>VSTHRD100;VSTHRD200</NoWarn>
-    <!-- Single-file publish config imported from Directory.Publish.props -->
+    <!-- Single-file publish config (kept inline here; Directory.Publish.props was removed —
+         MSBuild never auto-imports that filename, so edits to it silently did nothing) -->
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
