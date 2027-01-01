@@ -36,7 +36,7 @@ public sealed class NatProbeService
 
         var serverList = _servers.Resolve(customStunCsv).ToList();
         using var master = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        master.CancelAfter(TimeSpan.FromSeconds(30));
+        master.CancelAfter(TimeSpan.FromSeconds(8));
 
         // Phase 1: concurrent binding-only (fast, 5s each)
         var fastTasks = serverList.Select(s => ProbeSingleAsync(s.Host, s.Port, fullBehavior: false, master.Token)).ToList();
@@ -71,6 +71,7 @@ public sealed class NatProbeService
             }
         }
 
+        ct.ThrowIfCancellationRequested();
         _logger.LogWarning("All STUN probes failed ({Count} servers)", serverList.Count);
         return result;
     }
@@ -98,42 +99,33 @@ public sealed class NatProbeService
 
         try
         {
-            var addrs = await Dns.GetHostAddressesAsync(host, cts.Token);
+            var addrs = IPAddress.TryParse(host, out var literal) ? new[] { literal } : await Dns.GetHostAddressesAsync(host, cts.Token);
             var ip = addrs.FirstOrDefault(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
                      ?? addrs.FirstOrDefault();
             if (ip == null) return null;
 
             var serverEp = new IPEndPoint(ip, port);
-            var localEp = new IPEndPoint(IPAddress.Any, 0);
+            var localEp = new IPEndPoint(ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? IPAddress.Any : IPAddress.IPv6Any, 0);
 
             using var client = new StunClient5389UDP(serverEp, localEp)
             {
                 ReceiveTimeout = TimeSpan.FromSeconds(timeout),
             };
 
-            if (fullBehavior)
-                await client.QueryAsync(cts.Token);
-            else
-            {
-                // Binding-only: shorter path if QueryAsync fails quickly on non-RFC5780 servers
-                await client.QueryAsync(cts.Token);
-            }
-
+            await client.QueryAsync(cts.Token);
             var state = client.State;
             if (state.BindingTestResult != BindingTestResult.Success)
                 return null;
 
-            var nat = fullBehavior
-                ? Classify(state.MappingBehavior, state.FilteringBehavior)
-                : NatType.Unknown; // binding success at minimum
-
+            var nat = Classify(state.MappingBehavior, state.FilteringBehavior);
             if (fullBehavior && nat == NatType.Unknown)
                 return null;
 
             return new NatDetectionResult
             {
-                NatType = nat == NatType.Unknown && state.PublicEndPoint != null ? NatType.FullCone : nat,
-                PublicIPv4 = state.PublicEndPoint?.Address?.ToString(),
+                NatType = nat,
+                PublicIPv4 = state.PublicEndPoint?.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? state.PublicEndPoint.Address.ToString() : null,
+                PublicIPv6 = state.PublicEndPoint?.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? state.PublicEndPoint.Address.ToString() : null,
                 StunReachable = true,
                 UdpReachable = true,
             };
@@ -156,7 +148,7 @@ public sealed class NatProbeService
             LocalIPv6 = probe.LocalIPv6 ?? local.LocalIPv6,
         };
 
-    static NatType Classify(MappingBehavior m, FilteringBehavior f) => m switch
+    internal static NatType Classify(MappingBehavior m, FilteringBehavior f) => m switch
     {
         MappingBehavior.EndpointIndependent => f switch
         {
@@ -167,7 +159,7 @@ public sealed class NatProbeService
         },
         MappingBehavior.AddressDependent => NatType.Symmetric,
         MappingBehavior.AddressAndPortDependent => NatType.Symmetric,
-        MappingBehavior.Fail => NatType.Blocked,
+        MappingBehavior.Fail => NatType.Unknown, // binding succeeded; behavior discovery failed
         _ => NatType.Unknown,
     };
 }

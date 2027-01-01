@@ -28,6 +28,7 @@ internal sealed class SettingsFacade
         _vm.IsSharedNodeEnabled = s.IsSharedNodeEnabled;
         _vm.SharedNodeUrls = string.IsNullOrWhiteSpace(s.SharedNodeUrls) ? AppPaths.DefaultSharedNode : s.SharedNodeUrls;
         _vm.EnableSecureMode = s.EnableSecureMode;
+        _vm.BootstrapIp = s.BootstrapIp ?? "";
         _vm.SharedNodePublicKey = s.SharedNodePublicKey ?? "";
         _vm.LogLevel = s.LogLevel ?? "Info";
         _vm.CustomStunServers = s.CustomStunServers ?? "";
@@ -57,14 +58,14 @@ internal sealed class SettingsFacade
         _vm.RoomHistory.Clear();
         foreach (var r in s.RoomHistory ?? []) _vm.RoomHistory.Add(r);
 
-        if (_vm.AutoStart != AutoStartService.IsEnabled())
-            AutoStartService.SetEnabled(_vm.AutoStart);
+        // Loading a portable profile must not change this Windows account's login items.
     }
 
     public AdvancedOptions Adv() => new()
     {
         IsSharedNodeEnabled = _vm.IsSharedNodeEnabled,
         SharedNodeUrls = _vm.SharedNodeUrls,
+        BootstrapIp = _vm.BootstrapIp,
         EnableSecureMode = _vm.EnableSecureMode,
         SharedNodePublicKey = string.IsNullOrWhiteSpace(_vm.SharedNodePublicKey) ? null : _vm.SharedNodePublicKey.Trim(),
         LogLevel = _vm.LogLevel,
@@ -91,6 +92,7 @@ internal sealed class SettingsFacade
         RoomHistory = _vm.RoomHistory.ToList(),
         IsSharedNodeEnabled = _vm.IsSharedNodeEnabled,
         SharedNodeUrls = _vm.SharedNodeUrls,
+        BootstrapIp = _vm.BootstrapIp,
         EnableSecureMode = _vm.EnableSecureMode,
         SharedNodePublicKey = string.IsNullOrWhiteSpace(_vm.SharedNodePublicKey) ? null : _vm.SharedNodePublicKey.Trim(),
         LogLevel = _vm.LogLevel,

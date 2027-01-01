@@ -57,6 +57,7 @@ internal sealed class ConnectFlowService
 
     internal async Task CancelMonitorAsync()
     {
+        _lastRoom = null;
         if (_mon != null) await _mon.CancelAsync();
     }
 
@@ -108,7 +109,7 @@ internal sealed class ConnectFlowService
             return;
         }
 
-        if (_vm.RoomLocked && !_vm.IsHostMode)
+        if (_vm.RoomLocked && !_vm.IsHostMode && string.IsNullOrEmpty(room.AclSecret))
         {
             _vm.StatusText = "房间已锁定";
             _vm.StatusDetail = "房主已锁定房间，无法加入";
@@ -123,7 +124,7 @@ internal sealed class ConnectFlowService
             return;
         }
 
-        var adv = _settings.Adv();
+        var adv = _settings.Adv() with { RoomLocked = _vm.RoomLocked || !string.IsNullOrEmpty(room.AclSecret) };
         _lastRoom = room;
         _reconnect.MaxAttempts = adv.MaxReconnectAttempts;
         _ns.SetCustomStunServers(adv.CustomStunServers);
@@ -141,12 +142,20 @@ internal sealed class ConnectFlowService
             if (isReconnect)
             {
                 await _proc.StopAsync();
-                EasyTierProcessService.KillOrphanProcesses();
             }
 
             _vm.ProgressValue = 30;
             _vm.ProgressText = "NAT 检测中...";
-            var snap = await _dc.GetAsync();
+            // Detection is advisory. Unresponsive campus DNS/STUN must not hold up
+            // the already-configured direct/bootstrap/relay connection.
+            using var probeBudget = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
+            NetworkSnapshot snap;
+            try { snap = await _dc.GetAsync(probeBudget.Token).WaitAsync(probeBudget.Token); }
+            catch (OperationCanceledException) when (probeBudget.IsCancellationRequested)
+            {
+                snap = new NetworkSnapshot { NatType = NatType.Unknown };
+                _vm.L("NAT 探测超时：不阻塞联机，继续尝试已配置的节点。");
+            }
             _vm.NatType = snap.NatType.ToString();
             _vm.Ipv4 = snap.PublicIPv4 ?? "";
             _vm.Ipv6 = snap.PublicIPv6 ?? "";
@@ -166,9 +175,10 @@ internal sealed class ConnectFlowService
 
             if (isReconnect) _sm.ReconnectSucceeded();
             else _sm.EasyTierReady();
+            _vm.NeedsNpcap = false;
             _vm.ProgressValue = 100;
             _vm.ProgressText = "已连接";
-            _vm.StatusText = "已连接";
+            _vm.StatusText = "本机引擎就绪";
             _vm.StatusDetail = $"NAT:{snap.NatType} | {path.Strategy} | 端口:{adv.ListenerPort}";
 
             _ss.Save(_settings.SaveSettings());
@@ -199,6 +209,7 @@ internal sealed class ConnectFlowService
         catch (Exception ex)
         {
             _vm.L($"连接失败: {ex.Message}");
+            if (ex is System.IO.FileNotFoundException && ex.Message == NpcapRuntime.Help) _vm.NeedsNpcap = true;
             // Secure mode must not fail silently (spike: easytier-core rejects
             // peers that lack secure mode / mismatched pins; 2.6.4 config-file
             // path needs the persisted keypair). Surface actionable guidance
@@ -234,7 +245,8 @@ internal sealed class ConnectFlowService
             try
             {
                 await Task.Delay(3000, ct);
-                var ps = await _cli.GetPeersAsync(ct);
+                var ps = (await _cli.GetPeersAsync(ct)).Where(p => !string.Equals(p.Cost, "Local", StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (ps.Length == 0) { _vm.StatusText = "等待房间成员"; _vm.StatusDetail = "本机引擎就绪，尚未发现对端"; _vm.ConnType = ""; _vm.ConnectionQuality = "等待房间成员"; _vm.Latency = "—"; _vm.IsRelayMode = false; }
                 var node = await _cli.GetNodeInfoAsync(ct);
                 _vm.PeerCount = ps.Length;
 
@@ -248,13 +260,16 @@ internal sealed class ConnectFlowService
                 var curIds = new HashSet<string>();
                 Application.Current?.Dispatcher.InvokeAsync(() =>
                 {
+                    var targets = ps.Select(GameForwardTarget.FromPeer).OfType<GameForwardTarget>().DistinctBy(t => t.Ip).ToArray();
+                    foreach (var old in _vm.ForwardTargets.Except(targets).ToArray()) _vm.ForwardTargets.Remove(old);
+                    foreach (var item in targets.Except(_vm.ForwardTargets).ToArray()) _vm.ForwardTargets.Add(item);
                     _vm.Peers.Clear();
                     for (int i = 0; i < ps.Length; i++)
                     {
                         var p = ps[i];
                         var id = p.IPv4 ?? p.Hostname ?? "?";
                         curIds.Add(id);
-                        _vm.Peers.Add($"{(i == 0 ? "👑" : "👤")} {id} | {p.NatType ?? "?"} | {p.LatencyMs?.ToString("F0") ?? "?"}ms | {p.Cost ?? "?"}");
+                        _vm.Peers.Add($"👤 {id} | {p.NatType ?? "?"} | {p.LatencyMs?.ToString("F0") ?? "?"}ms | {p.Cost ?? "?"}");
                     }
                     foreach (var old in prevIds)
                         if (!curIds.Contains(old) && prevIds.Count > 0)
@@ -271,7 +286,9 @@ internal sealed class ConnectFlowService
 
                 if (ps.Length > 0)
                 {
-                    var p = ps[0];
+                    var p = ps.FirstOrDefault(x => GameForwardTarget.FromPeer(x)?.Ip == _vm.ForwardTarget?.Ip && _vm.ForwardTarget != null) ?? ps[0];
+                    _vm.StatusText = "房间成员已连接";
+                    _vm.StatusDetail = $"当前对端: {p.Hostname ?? p.IPv4 ?? "?"}";
                     _vm.Latency = (p.LatencyMs?.ToString("F1") ?? "-") + "ms";
                     _vm.LossRate = p.LossRate?.ToString("P1") ?? "-";
                     _vm.ConnType = p.Cost ?? "";
@@ -283,7 +300,7 @@ internal sealed class ConnectFlowService
                     _vm.PathDiagram = PathVisualizationService.Build(_vm.NatType, _vm.ConnType, p.Cost ?? "", isRelay, !_vm.IsUpnpDisabled);
                     if (isRelay)
                     {
-                        _vm.StatusDetail = "中继模式 — 建议 UPnP 或共享节点";
+                        _vm.StatusDetail = "已通过中继连接；无需更改系统或路由器设置";
                         if (!_prevRelayMode) NotificationService.Show("LinkRoom", "已切换到中继模式");
                     }
                     _prevRelayMode = isRelay;
@@ -324,11 +341,39 @@ internal sealed class ConnectFlowService
         }
     }
 
+    internal async Task ForwardGameAsync()
+    {
+        if (!_proc.IsRunning || _vm.IsHostMode || _vm.ForwardTarget is not { } target || _vm.GamePortHint is not { } port)
+        { _vm.ForwardStatus = "请先用房主含游戏端口的邀请加入，再选房主。"; return; }
+        var protocol = _vm.ForwardUdp ? "udp" : "tcp";
+        try
+        {
+            var room = _lastRoom;
+            if (room == null) return;
+            var prior = room.GameEntrances.FirstOrDefault(r => r.Protocol == protocol && r.Target == target.Ip && r.GamePort == port);
+            var planned = prior ?? await _cli.PlanLocalGamePortAsync(target.Ip, port, protocol);
+            if (!_proc.IsRunning || !ReferenceEquals(room, _lastRoom)) return;
+            if (prior == null)
+            {
+                var rules = room.GameEntrances.Where(r => r.Target == target.Ip && r.GamePort == port && r.Protocol != protocol).Append(planned).ToList();
+                // 2.7+ rightfully rejects RPC mutation on a read-only config. Do not enable
+                // a writable management portal: restart this guest with the approved rule.
+                await _vm.DisconnectCommand.ExecuteAsync(null);
+                await ConnectInternalAsync(room with { GameEntrances = rules });
+                if (!_proc.IsRunning) throw new InvalidOperationException("客人尚未重新连接。");
+            }
+            var local = planned.LocalPort;
+            _vm.ForwardStatus = $"{protocol.ToUpperInvariant()} · 在游戏中连接 127.0.0.1:{local} → {target.Ip}:{port}；离开房间即关闭。";
+        }
+        catch (Exception ex) { _vm.ForwardStatus = $"未创建本机入口：{SettingsService.SanitizeLog(ex.Message)}"; }
+    }
+
     void UpdatePortHint(string? virtualIp)
     {
-        if (string.IsNullOrEmpty(virtualIp)) return;
-        var ports = GamePortScanner.ScanListeningGamePorts();
-        var port = _vm.GamePortHint ?? (ports.Count > 0 ? ports[0].Port : 0);
+        if (!_vm.IsHostMode) { _vm.PortForwardHint = _vm.UseLanMode ? "在游戏中输入房主的虚拟 IP 和游戏端口" : "选择房主并创建本机入口，然后在游戏中连接显示的 127.0.0.1 地址"; return; }
+        if (string.IsNullOrWhiteSpace(virtualIp)) return;
+        virtualIp = virtualIp.Split('/')[0];
+        var port = _vm.GamePortHint ?? 0;
         _vm.PortForwardHint = port > 0
             ? $"好友连接: {virtualIp}:{port}"
             : $"虚拟 IP: {virtualIp} — 开放游戏 LAN 后点扫描端口";
@@ -346,7 +391,7 @@ internal sealed class ConnectFlowService
         try
         {
             var node = await _cli.GetNodeInfoAsync();
-            var ip = node?.IPv4;
+            var ip = node?.IPv4?.Split('/')[0];
             if (string.IsNullOrEmpty(ip))
             {
                 _vm.L("聊天不可用：未获取到虚拟 IP");
@@ -360,7 +405,7 @@ internal sealed class ConnectFlowService
             else
             {
                 var peers = await _cli.GetPeersAsync();
-                var hostIp = peers.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.IPv4))?.IPv4;
+                var hostIp = peers.Select(GameForwardTarget.FromPeer).FirstOrDefault(p => p != null)?.Ip;
                 hostIp = hostIp?.Split('/')[0]; // strip any CIDR suffix
                 if (string.IsNullOrEmpty(hostIp))
                 {

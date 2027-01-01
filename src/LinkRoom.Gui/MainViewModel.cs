@@ -46,15 +46,29 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] string _natType = "", _ipv4 = "", _ipv6 = "", _virtualIpv4 = "", _virtualIpv6 = "";
     [ObservableProperty] string _latency = "", _lossRate = "", _connectionQuality = "", _trafficRateText = "";
     [ObservableProperty] int _peerCount;
+    [ObservableProperty] bool _needsNpcap;
+    [RelayCommand]
+    void OpenNpcapPage()
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://npcap.com/#download") { UseShellExecute = true }); }
+        catch (Exception) { StatusDetail = NpcapRuntime.Help; }
+    }
     [ObservableProperty] bool _isRelayMode, _isSharedNodeEnabled;
     [ObservableProperty] string _sharedNodeUrls = AppPaths.DefaultSharedNode, _logLevel = "Info";
     [ObservableProperty] string _customStunServers = "", _staticVirtualIp = "", _passwordStrengthHint = "";
     [ObservableProperty] bool _enableSecureMode = true;
+    [ObservableProperty] string _bootstrapIp = "";
     [ObservableProperty] string _sharedNodePublicKey = "";
     [ObservableProperty] int _maxReconnectAttempts = 5, _listenerPort = 11010, _mtu = 1380;
     [ObservableProperty] bool _portableMode = true, _preferIPv6 = true, _darkMode;
     [ObservableProperty] bool _useLanMode, _isHostMode = true, _autoStart;
     [ObservableProperty] int? _gamePortHint;
+    public ObservableCollection<GameForwardTarget> ForwardTargets { get; } = [];
+    [ObservableProperty] GameForwardTarget? _forwardTarget;
+    [ObservableProperty] bool _forwardUdp;
+    [ObservableProperty] string _forwardStatus = "";
+    [RelayCommand]
+    async Task ForwardGameAsync() => await _cf.ForwardGameAsync();
     [ObservableProperty] string _portForwardHint = "";
     [ObservableProperty] List<GameProcessInfo>? _detectedGames;
     [ObservableProperty] string _gameDetectResult = "";
@@ -123,11 +137,16 @@ public partial class MainViewModel : ObservableObject
 
     public void SetWindow(IMainWindowView w) => _win = w;
 
-    public void RestoreSettings(AppSettings s) => _sf.RestoreSettings(s);
+    bool _restoring;
+    public void RestoreSettings(AppSettings s)
+    {
+        _restoring = true;
+        try { _sf.RestoreSettings(s); } finally { _restoring = false; }
+    }
 
-    public void SaveSettingsNow() => _sf.SaveSettingsNow();
+    public void SaveSettingsNow() { if (!_restoring) _sf.SaveSettingsNow(); }
 
-    bool RoomValid => !string.IsNullOrWhiteSpace(RoomId) && RoomId.Length is >= 3 and <= 64 && !RoomId.Any(char.IsWhiteSpace);
+    bool RoomValid => LinkCodeService.CanJoin(RoomId);
     bool CanConnect => RoomValid && _sm.CurrentState is ConnectionState.Idle or ConnectionState.Disconnected;
     bool CanCreate => _sm.CurrentState is ConnectionState.Idle or ConnectionState.Disconnected;
     bool CanDisconnect => _sm.CurrentState is ConnectionState.Connected or ConnectionState.Monitoring
@@ -240,6 +259,6 @@ public partial class MainViewModel : ObservableObject
         PasswordStrengthHint = PasswordStrength.Hint(PasswordStrength.Evaluate(value));
     }
     partial void OnPortableModeChanged(bool value) { AppPaths.Configure(value); SaveSettingsNow(); }
-    partial void OnAutoStartChanged(bool value) => AutoStartService.SetEnabled(value);
+    partial void OnAutoStartChanged(bool value) { if (!_restoring) { AutoStartService.SetEnabled(value); SaveSettingsNow(); } }
     partial void OnMaxReconnectAttemptsChanged(int value) { _cf.Reconnect.MaxAttempts = value > 0 ? value : 5; SaveSettingsNow(); }
 }

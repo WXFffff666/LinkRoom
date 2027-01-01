@@ -40,6 +40,11 @@ public partial class App : Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
+        if (e.Args.Length == 1 && e.Args[0].Equals("--offline-check", StringComparison.OrdinalIgnoreCase))
+        {
+            try { Shutdown(await OfflineCheck.RunAsync()); } catch { Shutdown(1); }
+            return;
+        }
         InstallCrashHooks();
         _ = Task.Run(DetectGhCli); // warm the gh check so the crash dialog does not block on it
         try
@@ -200,7 +205,6 @@ public partial class App : Application
     async Task StartupCoreAsync(StartupEventArgs e)
     {
         base.OnStartup(e);
-        Exit += (_, _) => EasyTierProcessService.KillOrphanProcesses();
 
         // Services are manually wired in App.OnStartup (ServiceConfigurator removed as dead code)
         var cli = CliRunner.Parse(e.Args);
@@ -249,6 +253,7 @@ public partial class App : Application
             AppPaths.LogDir,
             loggerFactory.CreateLogger<EasyTierProcessService>());
 
+        Exit += (_, _) => processService.Dispose();
         var guardian = new ProcessGuardian(processService, loggerFactory.CreateLogger<ProcessGuardian>());
         var updateService = new UpdateService(loggerFactory.CreateLogger<UpdateService>());
 
@@ -277,7 +282,8 @@ public partial class App : Application
             loggerFactory.CreateLogger<AutoReconnectService>());
 
         vm.RestoreSettings(saved);
-        _ = stunProvider.RefreshRemoteListAsync();
+        if (NpcapRuntime.Locate(runtimeDir) == null) { vm.NeedsNpcap = true; vm.StatusText = "待安装运行库"; vm.StatusDetail = NpcapRuntime.Help; }
+        // Remote STUN catalogue refresh is a manual settings action, not a startup request.
 
         if (cli?.Headless == true && (cli.Create || cli.Join))
         {
@@ -286,7 +292,7 @@ public partial class App : Application
             if (cli.Create) await vm.CreateRoomCommand.ExecuteAsync(null);
             else if (cli.Join && cli.RoomId != null)
             {
-                vm.RoomId = cli.RoomId;
+                vm.RoomId = cli.Invitation ?? cli.RoomId;
                 if (cli.Password != null) vm.Password = cli.Password;
                 await vm.ConnectCommand.ExecuteAsync(null);
             }

@@ -117,6 +117,6 @@ public class GameDetectorServiceTests
     {
         var g = new GameProcessInfo("javaw", "Minecraft Java", 25565);
 
-        Assert.Equal("检测到：Minecraft Java（javaw.exe）端口 25565", g.DisplayText);
+        Assert.Equal("检测到：Minecraft Java（javaw.exe）默认端口 25565，未确认监听", g.DisplayText);
     }
 }

@@ -44,9 +44,7 @@ public sealed class StunServerProvider
             foreach (var entry in customCsv.Split(',', StringSplitOptions.RemoveEmptyEntries))
             {
                 var t = entry.Trim();
-                var parts = t.Split(':');
-                if (parts.Length == 2 && int.TryParse(parts[1], out var port))
-                    list.Add((parts[0], port));
+                if (ParseEndpoint(t) is { } parsed) list.Add(parsed);
             }
         }
 
@@ -55,7 +53,17 @@ public sealed class StunServerProvider
         else
             list.AddRange(DefaultServers);
 
-        return list.Distinct();
+        return list.Distinct().Take(24);
+    }
+
+    internal static (string Host, int Port)? ParseEndpoint(string raw)
+    {
+        raw = raw.Trim();
+        if (raw.Length is 0 or > 300 || raw.Any(char.IsWhiteSpace) ||
+            !Uri.TryCreate("udp://" + raw, UriKind.Absolute, out var uri) ||
+            uri.HostNameType is UriHostNameType.Unknown || uri.UserInfo != "" ||
+            uri.Port is < 1 or > 65535 || uri.AbsolutePath is not ("" or "/") || uri.Query != "" || uri.Fragment != "") return null;
+        return (uri.IdnHost.Trim('[', ']'), uri.Port);
     }
 
     public async Task RefreshRemoteListAsync(CancellationToken ct = default)
@@ -69,8 +77,7 @@ public sealed class StunServerProvider
                 .Where(l => !l.StartsWith('#'))
                 .Select(l =>
                 {
-                    var p = l.Split(':');
-                    return p.Length == 2 && int.TryParse(p[1], out var port) ? (p[0], port) : default;
+                    return ParseEndpoint(l).GetValueOrDefault();
                 })
                 .Where(x => x != default)
                 .Take(20)
@@ -121,8 +128,7 @@ public sealed class StunServerProvider
             if (arr == null) return;
             _healthy = arr.Select(l =>
             {
-                var p = l.Split(':');
-                return p.Length == 2 && int.TryParse(p[1], out var port) ? (p[0], port) : default;
+                return ParseEndpoint(l).GetValueOrDefault();
             }).Where(x => x != default).ToList();
             _healthyAt = DateTime.UtcNow;
         }

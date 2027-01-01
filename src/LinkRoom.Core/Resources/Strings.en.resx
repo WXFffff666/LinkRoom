@@ -36,7 +36,7 @@
   <data name="MainCopyVipButton" xml:space="preserve"><value>Copy Virtual IP</value></data>
   <data name="MainSpeedTestButton" xml:space="preserve"><value>Speed Test</value></data>
   <data name="MainDetectGameButton" xml:space="preserve"><value>🎮 Detect Game</value></data>
-  <data name="MainGameTip" xml:space="preserve"><value>Click to set this game's port and host with one click</value></data>
+  <data name="MainGameTip" xml:space="preserve"><value>Use this port in the room invitation (no firewall change)</value></data>
   <data name="MainChatHeader" xml:space="preserve"><value>💬 Room Chat</value></data>
   <data name="MainSendButton" xml:space="preserve"><value>Send</value></data>
   <data name="MainCheckUpdateTip" xml:space="preserve"><value>Click to check for updates</value></data>
@@ -62,7 +62,7 @@
   <data name="SettingsVipMtuIpv6" xml:space="preserve"><value>Virtual IP / MTU / IPv6</value></data>
   <data name="SettingsVipTip" xml:space="preserve"><value>Empty = DHCP</value></data>
   <data name="SettingsPreferIpv6" xml:space="preserve"><value>Prefer IPv6</value></data>
-  <data name="SettingsIpv6Only" xml:space="preserve"><value>IPv6-Only Mode</value></data>
+  <data name="SettingsIpv6Only" xml:space="preserve"><value>IPv6 listeners only (outbound uses the configured peer address)</value></data>
   <data name="SettingsEnableSocks5" xml:space="preserve"><value>Enable SOCKS5 Proxy</value></data>
   <data name="SettingsSocks5Tip" xml:space="preserve"><value>SOCKS5 Port</value></data>
   <data name="SettingsRoomLocked" xml:space="preserve"><value>Lock Room (only the host can accept new members)</value></data>
@@ -147,4 +147,10 @@ Size: {2:F1} MB</value></data>
 Yes = update now | No = skip this version | Cancel = remind later</value></data>
   <data name="MsgUpdateTitle" xml:space="preserve"><value>LinkRoom Update</value></data>
   <data name="MsgUpdateFailed" xml:space="preserve"><value>Update failed: {0}</value></data>
+  <data name="SettingsBootstrapIp" xml:space="preserve"><value>Optional fallback IP: use the address of the same node and pin its public key. System DNS is not changed.</value></data>
+  <data name="GameForwardHeader" xml:space="preserve"><value>Lightweight mode · local game port</value></data>
+  <data name="GameForwardHelp" xml:space="preserve"><value>Join with a port-bearing invitation and select the verified host and game protocol. Only your loopback interface is used; the host can use LAN mode.</value></data>
+  <data name="GameForwardApply" xml:space="preserve"><value>Open local game port</value></data>
+  <data name="HostGamePortHelp" xml:space="preserve"><value>Host game port · Start the game server first. Enter its port here or pick a detected socket, then create the room.</value></data>
+  <data name="NpcapInstallHelp" xml:space="preserve"><value>Runtime missing · open the official Npcap download page</value></data>
 </root>

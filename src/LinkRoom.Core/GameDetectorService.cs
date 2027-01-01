@@ -62,17 +62,20 @@ public static class GameDetectorService
     /// </summary>
     public static List<GameProcessInfo> DetectRunningGames()
     {
-        var running = KnownGames
-            .Select(g => g.ProcessName)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Where(name => Process.GetProcessesByName(name).Length > 0);
-        return MatchByProcessNames(running);
+        var games = new List<(GameProcessInfo, int)>();
+        foreach (var game in KnownGames)
+            foreach (var proc in Process.GetProcessesByName(game.ProcessName))
+                using (proc) games.Add((game, proc.Id));
+        return OwnedGamePorts.Match(games, OwnedGamePorts.Read());
     }
 }
 
 /// <summary>A detected game: running process name, display name and default host port.</summary>
 public sealed record GameProcessInfo(string ProcessName, string GameName, int Port)
 {
-    /// <summary>e.g. "检测到：Minecraft Java（javaw.exe）端口 25565".</summary>
-    public string DisplayText => $"检测到：{GameName}（{ProcessName}.exe）端口 {Port}";
+    public int? Pid { get; init; }
+    public string? Protocol { get; init; }
+    public string DisplayText => Protocol is null
+        ? $"检测到：{GameName}（{ProcessName}.exe）默认端口 {Port}，未确认监听"
+        : $"{GameName} · {Protocol} {Port} · {ProcessName}.exe (PID {Pid})";
 }

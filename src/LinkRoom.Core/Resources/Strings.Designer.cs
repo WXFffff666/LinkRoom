@@ -17,6 +17,13 @@ namespace LinkRoom.Core.Resources {
     [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute()]
     public class Strings {
         
+        public static string GameForwardHeader => ResourceManager.GetString("GameForwardHeader", resourceCulture);
+        public static string GameForwardHelp => ResourceManager.GetString("GameForwardHelp", resourceCulture);
+        public static string GameForwardApply => ResourceManager.GetString("GameForwardApply", resourceCulture);
+        public static string HostGamePortHelp => ResourceManager.GetString("HostGamePortHelp", resourceCulture);
+        public static string NpcapInstallHelp => ResourceManager.GetString("NpcapInstallHelp", resourceCulture);
+        public static string SettingsBootstrapIp => ResourceManager.GetString("SettingsBootstrapIp", resourceCulture);
+
         private static global::System.Resources.ResourceManager resourceMan;
         
         private static global::System.Globalization.CultureInfo resourceCulture;

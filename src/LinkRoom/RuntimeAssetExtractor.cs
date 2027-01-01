@@ -12,8 +12,19 @@ public static class RuntimeAssetExtractor
     static readonly string[] Assets =
     [
         "easytier-core.exe", "easytier-cli.exe", "easytier-web.exe", "easytier-web-embed.exe",
-        "wintun.dll", "Packet.dll", "WinDivert64.sys"
+        "wintun.dll", "WinDivert64.sys"
     ];
+
+    // Generated from the archive pinned in tools/fetch-easytier.ps1, not from the writable cache.
+    static readonly Dictionary<string,string> Hashes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["easytier-cli.exe"] = "2FE5D84768FA6E9942715310306F6759FC108A8F7715A446AC9E75EB6D3AC611",
+        ["easytier-core.exe"] = "E0B4C1FDB1041E179235451AD6433D691E4B2978E87E8C762DB48CB7BAA747A9",
+        ["easytier-web-embed.exe"] = "22D7A3066A390FA88BF61FFBA9274B2359E11D9534F6B6E12E6FE77031834319",
+        ["easytier-web.exe"] = "FD85A26ED55F678DEBFDB2A4AE2D4ACABFA0E7A361991E69D2D719D197FEA5C1",
+        ["WinDivert64.sys"] = "8DA085332782708D8767BCACE5327A6EC7283C17CFB85E40B03CD2323A90DDC2",
+        ["wintun.dll"] = "E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE"
+    };
 
     const string EtagFile = ".etag";
     const string EtagHeader = "LinkRoom.Runtime.Etag v1";
@@ -28,6 +39,14 @@ public static class RuntimeAssetExtractor
 
         var asm = Assembly.GetExecutingAssembly();
         var expected = ReadExpectedSizes(asm);
+        var licenseDir = Path.Combine(AppPaths.DataRoot, "licenses");
+        Directory.CreateDirectory(licenseDir);
+        foreach (var id in asm.GetManifestResourceNames().Where(n => n.StartsWith("license.", StringComparison.Ordinal)))
+        {
+            using var resource = asm.GetManifestResourceStream(id)!;
+            using var output = File.Create(Path.Combine(licenseDir, id["license.".Length..]));
+            resource.CopyTo(output);
+        }
 
         // Cache hit only when every asset exists, is non-empty AND the on-disk .etag
         // matches the embedded manifest. .etag is written last (after all files), so a
@@ -42,9 +61,10 @@ public static class RuntimeAssetExtractor
         foreach (var (name, _) in expected)
         {
             using var stream = asm.GetManifestResourceStream($"easytier.{name}");
-            if (stream == null) continue;
+            if (stream == null) throw new InvalidDataException($"缺失内嵌组件：{name}");
             written.Add((name, ExtractAtomically(stream, Path.Combine(_runtimeDir, name))));
         }
+        if (!AllPresent()) throw new InvalidDataException("内嵌联机组件校验失败，已停止启动。");
         WriteEtag(written);
 
         return _runtimeDir;
@@ -57,7 +77,7 @@ public static class RuntimeAssetExtractor
         foreach (var name in Assets)
         {
             using var stream = asm.GetManifestResourceStream($"easytier.{name}");
-            if (stream == null) continue;
+            if (stream == null) throw new InvalidDataException($"缺失内嵌组件：{name}");
             list.Add((name, stream.CanSeek ? stream.Length : -1));
         }
         return list;
@@ -133,6 +153,8 @@ public static class RuntimeAssetExtractor
         {
             var path = Path.Combine(_runtimeDir!, name);
             if (!File.Exists(path) || new FileInfo(path).Length == 0) return false;
+            using var stream = File.OpenRead(path);
+            if (!Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)).Equals(Hashes[name], StringComparison.Ordinal)) return false;
         }
         return true;
     }

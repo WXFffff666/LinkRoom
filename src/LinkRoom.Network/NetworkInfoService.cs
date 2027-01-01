@@ -30,6 +30,7 @@ public sealed class NetworkInfoService
         {
             detection = await _detector.DetectAsync(ct);
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Network detection failed");

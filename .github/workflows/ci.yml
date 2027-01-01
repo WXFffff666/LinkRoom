@@ -64,26 +64,16 @@ jobs:
             **/coverage.cobertura.xml
           if-no-files-found: ignore
 
-      - name: Smoke test (EasyTier P2P mesh, no TUN)
-        id: smoke
-        shell: pwsh
-        continue-on-error: true
-        run: .\tools\smoke-test.ps1 -RuntimeDir src/LinkRoom.Core/Assets/easytier -NoTun 2>&1 | Tee-Object -FilePath smoke-output.log
-
-      - name: Upload smoke output
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: smoke-output
-          path: smoke-output.log
-          if-no-files-found: ignore
-
-      - name: Smoke failure summary (non-blocking)
-        if: steps.smoke.outcome == 'failure'
+      - name: Verify portable entry point and report optional native prerequisite
         shell: pwsh
         run: |
-          Add-Content $env:GITHUB_STEP_SUMMARY ":warning: **Smoke test failed** — see the \`smoke-output\` artifact. Non-blocking, but likely a mesh regression."
-
+          $p = Start-Process ./publish/LinkRoom.exe -ArgumentList '--offline-check' -PassThru -Wait -WindowStyle Hidden
+          if ($p.ExitCode -eq 2) {
+            Write-Output 'Offline check: optional system Npcap missing on this runner. Native integration requires a prepared Windows host.'
+          } elseif ($p.ExitCode -ne 0) {
+            throw "Portable validation failed (exit $($p.ExitCode))."
+          }
+          Get-Content publish/LinkRoomData/diagnostics/offline-check.json
       - name: Verify artifact
         shell: pwsh
         run: |

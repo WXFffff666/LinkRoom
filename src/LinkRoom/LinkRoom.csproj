@@ -7,7 +7,6 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RootNamespace>LinkRoom</RootNamespace>
     <AssemblyName>LinkRoom</AssemblyName>
-    <Version>1.17.1</Version>
     <NoWarn>VSTHRD100;VSTHRD200</NoWarn>
     <!-- Single-file publish config (kept inline here; Directory.Publish.props was removed —
          MSBuild never auto-imports that filename, so edits to it silently did nothing) -->
@@ -23,7 +22,9 @@
 
   <!-- Embed EasyTier runtime assets as binary resources for auto-extraction -->
   <ItemGroup>
-    <EmbeddedResource Include="..\LinkRoom.Core\Assets\easytier\**\*" Exclude="..\LinkRoom.Core\Assets\easytier\.git*">
+    <EmbeddedResource Include="..\..\docs\licenses\*.txt"><LogicalName>license.%(Filename)%(Extension)</LogicalName></EmbeddedResource>
+    <!-- Positive allowlist: unrelated local files, including Npcap, never ship. -->
+    <EmbeddedResource Include="..\LinkRoom.Core\Assets\easytier\easytier-core.exe;..\LinkRoom.Core\Assets\easytier\easytier-cli.exe;..\LinkRoom.Core\Assets\easytier\easytier-web.exe;..\LinkRoom.Core\Assets\easytier\easytier-web-embed.exe;..\LinkRoom.Core\Assets\easytier\wintun.dll;..\LinkRoom.Core\Assets\easytier\WinDivert64.sys">
       <LogicalName>easytier.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
   </ItemGroup>

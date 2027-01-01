@@ -25,7 +25,7 @@ public sealed class EasyTierConfigBuilder
         var toml = BuildToml(room, snapshot, advanced, path);
         AppPaths.EnsureDataDirectories();
         var configPath = Path.Combine(AppPaths.TempDir, $"easytier-{Guid.NewGuid():N}.toml");
-        await File.WriteAllTextAsync(configPath, toml, Encoding.UTF8, ct);
+        await File.WriteAllTextAsync(configPath, toml, new UTF8Encoding(false), ct);
 
         var cliFlags = new List<string>();
         if (path != null)
@@ -39,6 +39,29 @@ public sealed class EasyTierConfigBuilder
     {
         var sb = new StringBuilder();
         sb.AppendLine("# LinkRoom auto-generated EasyTier config");
+        if (!string.IsNullOrWhiteSpace(advanced.StaticVirtualIp))
+            sb.AppendLine($"ipv4 = \"{EscapeToml(advanced.StaticVirtualIp)}\"");
+        else
+            sb.AppendLine("dhcp = true");
+
+        var ipv6 = advanced.Ipv6Only || advanced.PreferIPv6 || snapshot is { HasIPv6: true, HasIPv4: false };
+        var binds = new List<string>();
+        if (!advanced.Ipv6Only) binds.Add("0.0.0.0");
+        if (ipv6) binds.Add("[::]");
+        var listeners = binds.SelectMany(host => new[] { "tcp", "udp" }.Select(proto => $"\"{proto}://{host}:{advanced.ListenerPort}\""));
+        sb.AppendLine($"listeners = [{string.Join(", ", listeners)}]");
+
+        if (advanced.EnableSocks5 && advanced.Socks5Port is >= 1024 and <= 65535)
+            sb.AppendLine($"socks5_proxy = \"socks5://127.0.0.1:{advanced.Socks5Port}\"");
+        if (room.GameEntrances.Count > 2 || advanced.IsHostMode && room.GameEntrances.Count > 0)
+            throw new ArgumentException("仅客人可以添加至多两个临时游戏入口。");
+        foreach (var rule in room.GameEntrances)
+        {
+            sb.AppendLine("[[port_forward]]");
+            sb.AppendLine($"bind_addr = \"127.0.0.1:{rule.LocalPort}\"");
+            sb.AppendLine($"dst_addr = \"{rule.Target}:{rule.GamePort}\"");
+            sb.AppendLine($"proto = \"{rule.Protocol}\"");
+        }
         sb.AppendLine("[network_identity]");
         sb.AppendLine($"network_name = \"{EscapeToml(room.RoomId)}\"");
         if (!string.IsNullOrEmpty(room.Password))
@@ -46,13 +69,8 @@ public sealed class EasyTierConfigBuilder
         sb.AppendLine();
 
         sb.AppendLine("[flags]");
-        if (!string.IsNullOrWhiteSpace(advanced.StaticVirtualIp))
-            sb.AppendLine($"ipv4 = \"{EscapeToml(advanced.StaticVirtualIp)}\"");
-        else
-            sb.AppendLine("dhcp = true");
-
-        sb.AppendLine($"listeners = [\"tcp://0.0.0.0:{advanced.ListenerPort}\", \"udp://0.0.0.0:{advanced.ListenerPort}\"]");
-
+        sb.AppendLine("relay_network_whitelist = \"\""); // never advertise this client as a public relay
+        sb.AppendLine("relay_all_peer_rpc = false");
         if (advanced.Mtu is >= 576 and <= 1500)
             sb.AppendLine($"mtu = {advanced.Mtu}");
 
@@ -61,8 +79,7 @@ public sealed class EasyTierConfigBuilder
         if (advanced.PreferIPv6 || advanced.Ipv6Only || snapshot is { HasIPv6: true, HasIPv4: false })
             sb.AppendLine("enable_ipv6 = true");
 
-        if (advanced.Ipv6Only)
-            sb.AppendLine("disable_ipv4 = true");
+        // EasyTier 2.6.4 has no disable_ipv4 flag. Listener scope is set explicitly above.
 
         // Path flags consolidated in TOML only (no CLI duplication).
         // Must stay inside [flags] scope: any table header below (e.g. [proxy]) would capture them.
@@ -72,20 +89,7 @@ public sealed class EasyTierConfigBuilder
                 sb.AppendLine(flag);
         }
 
-        if (snapshot != null)
-        {
-            if (snapshot.IsSymmetric && !advanced.IsUpnpDisabled)
-                sb.AppendLine("disable_upnp = false");
-            else
-                sb.AppendLine("disable_upnp = true");
-        }
-
-        if (advanced.EnableSocks5 && advanced.Socks5Port is >= 1024 and <= 65535)
-        {
-            sb.AppendLine();
-            sb.AppendLine("[proxy]");
-            sb.AppendLine($"socks5_port = {advanced.Socks5Port}");
-        }
+        sb.AppendLine($"disable_upnp = {(advanced.IsUpnpDisabled ? "true" : "false")}");
 
         if (advanced.EnableSecureMode)
         {
@@ -104,10 +108,10 @@ public sealed class EasyTierConfigBuilder
             sb.AppendLine($"local_public_key = \"{pub}\"");
         }
 
-        if (advanced.IsSharedNodeEnabled && !string.IsNullOrWhiteSpace(advanced.SharedNodeUrls))
+        if (advanced.IsSharedNodeEnabled)
         {
             sb.AppendLine();
-            foreach (var url in advanced.SharedNodeUrls.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            foreach (var url in BootstrapPeers.Candidates(advanced))
             {
                 var trimmed = url.Trim();
                 if (!string.IsNullOrEmpty(trimmed))
@@ -148,23 +152,10 @@ public sealed class EasyTierConfigBuilder
             sb.AppendLine("group_name = \"guest\"");
             sb.AppendLine($"group_secret = \"{EscapeToml(room.AclSecret)}\"");
             sb.AppendLine();
-            sb.AppendLine("[[acl.acl_v1.chains]]");
-            sb.AppendLine("name = \"room_lock_inbound\"");
-            sb.AppendLine("chain_type = 1");
-            sb.AppendLine("description = \"deny non-room-owner peers\"");
-            sb.AppendLine("enabled = true");
-            sb.AppendLine("default_action = 2");
-            sb.AppendLine();
-            sb.AppendLine("[[acl.acl_v1.chains.rules]]");
-            sb.AppendLine("name = \"allow_room_owner\"");
-            sb.AppendLine("description = \"allow room-owner to room-owner\"");
-            sb.AppendLine("priority = 1000");
-            sb.AppendLine("action = 1");
-            sb.AppendLine("source_groups = [\"room-owner\"]");
-            sb.AppendLine("destination_groups = [\"room-owner\"]");
-            sb.AppendLine("protocol = 5");
-            sb.AppendLine("enabled = true");
         }
+        if (advanced.RoomLocked && string.IsNullOrEmpty(room.AclSecret))
+            throw new ArgumentException("锁定房间缺少邀请凭证，请使用房主提供的完整链接。");
+        RoomTrafficPolicy.Append(sb, advanced, advanced.RoomLocked);
 
         return sb.ToString();
     }

@@ -1,0 +1,25 @@
+LinkRoom v1.18.0 – Windows x64 third-party runtime notices
+
+EasyTier v2.7.2: unmodified core, CLI and web executables.
+Upstream source (the matching commit): https://github.com/EasyTier/EasyTier/tree/2d5d1c9ee8538dbed4e3111f4f19e73a279a7d3c
+Upstream release: https://github.com/EasyTier/EasyTier/releases/tag/v2.7.2
+License: see EasyTier-LGPL.txt and GPL-3.0.txt.
+This is an independent LinkRoom release, not endorsed by EasyTier.
+
+Wintun: unmodified AMD64 prebuilt DLL from the official Wintun 0.14.1 archive,
+used via the Wintun API. Copyright WireGuard LLC. See Wintun.txt.
+https://www.wintun.net/builds/wintun-0.14.1.zip
+
+WinDivert: unmodified signed x64 driver shipped in the selected upstream
+EasyTier distribution, copyright Basil (et al.). See WinDivert.txt.
+Source and licensing: https://github.com/basil00/WinDivert
+
+Npcap: NOT bundled, installed or downloaded by LinkRoom. The upstream Windows
+engine needs the Packet API. On a new computer, install an appropriately
+licensed copy yourself from https://npcap.com/#download or consult your
+administrator. https://npcap.com/oem/ describes redistribution licensing.
+Any existing compatible component is the user's installation, not an asset
+of this release. Npcap is not needed just to open the LinkRoom interface.
+
+LinkRoom's own license is at the repository root. Other .NET/NuGet components
+retain their original licenses; dependency identities are in the project files.

@@ -26,6 +26,7 @@ public partial class MainViewModel
     partial void OnMtuChanged(int value) => SaveSettingsNow();
     partial void OnUseLanModeChanged(bool value) { AppPaths.Configure(PortableMode); SaveSettingsNow(); }
     partial void OnIsSharedNodeEnabledChanged(bool value) => SaveSettingsNow();
+    partial void OnBootstrapIpChanged(string value) => SaveSettingsNow();
     partial void OnSharedNodeUrlsChanged(string value) => SaveSettingsNow();
     partial void OnEnableSecureModeChanged(bool value) => SaveSettingsNow();
     partial void OnSharedNodePublicKeyChanged(string value) => SaveSettingsNow();

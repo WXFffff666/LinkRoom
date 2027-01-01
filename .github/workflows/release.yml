@@ -9,7 +9,7 @@ on:
       version:
         description: "Release tag (e.g. v1.15.0)"
         required: true
-        default: "v1.15.0"
+        default: "v1.18.0"
 
 permissions:
   contents: write
@@ -19,7 +19,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check-release:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.check.outputs.result }}
+    steps:
+      - uses: actions/github-script@v7
+        id: check
+        with:
+          result-encoding: string
+          script: |
+            const tag = context.eventName === 'workflow_dispatch' ? context.payload.inputs.version : context.ref.replace('refs/tags/', '');
+            if (!/^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$/.test(tag)) throw new Error('Invalid semver tag');
+            try {
+              await github.rest.repos.getReleaseByTag({ ...context.repo, tag });
+              return 'false'; // preserve a verified manual/draft release; never replace its assets
+            } catch (e) { if (e.status !== 404) throw e; return 'true'; }
   build-and-release:
+    needs: check-release
+    if: needs.check-release.outputs.build == 'true'
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -41,13 +59,11 @@ jobs:
       - name: Resolve version tag
         id: version
         shell: pwsh
+        env:
+          REQUESTED_TAG: ${{ github.event.inputs.version }}
         run: |
-          if ("${{ github.ref_type }}" -eq "tag") {
-            $tag = "${{ github.ref_name }}"
-          } else {
-            $tag = "${{ github.event.inputs.version }}"
-          }
-          if ($tag -notmatch '^v') { $tag = "v$tag" }
+          $tag = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME } else { $env:REQUESTED_TAG }
+          if ($tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$') { throw "Invalid release tag" }
           $semver = $tag.TrimStart('v')
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "semver=$semver" >> $env:GITHUB_OUTPUT
@@ -56,7 +72,7 @@ jobs:
       - name: Sync csproj version
         shell: pwsh
         run: |
-          $csproj = "src/LinkRoom/LinkRoom.csproj"
+          $csproj = "Directory.Build.props"
           $content = Get-Content $csproj -Raw
           $content = $content -replace '<Version>[\d\.]+</Version>', "<Version>${{ steps.version.outputs.semver }}</Version>"
           Set-Content $csproj $content -NoNewline
@@ -83,6 +99,8 @@ jobs:
           $size = [math]::Round((Get-Item "publish/$name").Length / 1MB, 2)
           $hash = (Get-FileHash "publish/$name" -Algorithm SHA256).Hash
           "$hash  $name" | Set-Content -Path "publish/$name.sha256" -Encoding ascii -NoNewline
+          "$hash  LinkRoom.exe" | Set-Content -Path "publish/LinkRoom.exe.sha256" -Encoding ascii
+          @("$hash  $name", "$hash  LinkRoom.exe") | Set-Content -Path "publish/SHA256SUMS.txt" -Encoding ascii
           "artifact=$name" >> $env:GITHUB_OUTPUT
           "size_mb=$size" >> $env:GITHUB_OUTPUT
           Write-Host "Packaged $name ($size MB, SHA256 $hash)"
@@ -115,7 +133,7 @@ jobs:
 
           ### 系统要求
 
-          - Windows 10 / 11 x64
+          - Windows 10 / 11 x64；联机引擎需本机合法的 Npcap x64 运行库（不随 EXE 分发、不会自动安装）
           - 首次 LAN 模式需管理员权限（Wintun 虚拟网卡）
           "@ | Out-File -FilePath RELEASE_BODY.md -Encoding utf8
 
@@ -127,6 +145,8 @@ jobs:
           body_path: RELEASE_BODY.md
           files: |
             publish/LinkRoom.exe
+            publish/LinkRoom.exe.sha256
+            publish/SHA256SUMS.txt
             publish/LinkRoom-${{ steps.version.outputs.tag }}-win-x64.exe
             publish/LinkRoom-${{ steps.version.outputs.tag }}-win-x64.exe.sha256
           draft: false

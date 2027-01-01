@@ -28,16 +28,15 @@ public sealed class PathSelectionStrategy
                 case NatType.RestrictedCone:
                 case NatType.PortRestrictedCone:
                     rec.Strategy = "udp-hole-punch";
-                    rec.TomlFlags.Add("disable_tcp_hole_punching = true");
+                    // A local NAT observation never rules out TCP or IPv6 to a particular peer.
                     break;
                 case NatType.Symmetric:
                 case NatType.SymmetricUdpFirewall:
-                    rec.Strategy = "tcp-hole-punch";
-                    rec.TomlFlags.Add("disable_udp_hole_punching = true");
+                    rec.Strategy = advanced.IsSharedNodeEnabled ? "direct-or-relay" : "direct";
                     if (!advanced.IsUpnpDisabled)
                         rec.Warnings.Add("已启用 UPnP，将在路由器上映射端口。");
                     else
-                        rec.Warnings.Add("对称型 NAT：建议启用 UPnP 或共享节点中继。");
+                        rec.Warnings.Add("对称型 NAT：保留 TCP/UDP 直连候选；如双方都受限，请配置可信共享节点，不必开启 UPnP。");
                     break;
                 default:
                     rec.Strategy = "auto";
@@ -58,7 +57,7 @@ public sealed class PathSelectionStrategy
             if (snapshot is { HasAnyConnectivity: false } or { NatType: NatType.Blocked })
             {
                 rec.Strategy = "relay-via-shared-node";
-                rec.Warnings.Add("直连不可用，将通过共享节点中继。");
+                rec.Warnings.Add("未检测到可用直连；将尝试已配置的共享节点，实际路径以对端连接为准。");
             }
         }
 

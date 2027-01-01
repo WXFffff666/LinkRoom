@@ -77,9 +77,9 @@ public class EasyTierConfigBuilderTests
         var tables = ParseTables(await BuildTomlAsync(advanced, Ipv6OnlySnapshot(), path));
 
         Assert.Equal(1, Occurrences(tables, "enable_ipv6"));
-        Assert.Equal(1, Occurrences(tables, "disable_ipv4"));
+        Assert.Equal(0, Occurrences(tables, "disable_ipv4"));
         Assert.Contains("enable_ipv6", tables["flags"]);
-        Assert.Contains("disable_ipv4", tables["flags"]);
+        Assert.DoesNotContain("disable_ipv4", tables["flags"]);
         // Strategy suffix behavior preserved even though TOML keys moved out.
         Assert.Contains("+ipv6", path.Strategy);
         Assert.Contains("+ipv6-only", path.Strategy);
@@ -93,11 +93,11 @@ public class EasyTierConfigBuilderTests
 
         var tables = ParseTables(await BuildTomlAsync(advanced, path: path));
 
-        Assert.Contains("socks5_port", tables["proxy"]);
+        Assert.Contains("socks5_proxy", tables[""]);
         Assert.Contains("disable_tcp_hole_punching", tables["flags"]);
-        Assert.DoesNotContain("disable_tcp_hole_punching", tables["proxy"]);
+        Assert.DoesNotContain("disable_tcp_hole_punching", tables[""]);
         Assert.Equal(1, Occurrences(tables, "enable_ipv6"));
-        Assert.Equal(1, Occurrences(tables, "disable_ipv4"));
+        Assert.Equal(0, Occurrences(tables, "disable_ipv4"));
     }
 
     [Fact]
@@ -113,9 +113,9 @@ public class EasyTierConfigBuilderTests
 
         var tables = ParseTables(await BuildTomlAsync(advanced, snapshot));
 
-        Assert.Contains("socks5_port", tables["proxy"]);
+        Assert.Contains("socks5_proxy", tables[""]);
         Assert.Contains("disable_upnp", tables["flags"]);
-        Assert.DoesNotContain("disable_upnp", tables["proxy"]);
+        Assert.DoesNotContain("disable_upnp", tables[""]);
     }
 
     [Fact]
@@ -125,8 +125,8 @@ public class EasyTierConfigBuilderTests
 
         Assert.Equal(0, Occurrences(tables, "disable_ipv4"));
         Assert.Equal(0, Occurrences(tables, "enable_ipv6"));
-        Assert.Contains("dhcp", tables["flags"]);
-        Assert.Contains("listeners", tables["flags"]);
+        Assert.Contains("dhcp", tables[""]);
+        Assert.Contains("listeners", tables[""]);
     }
 
     [Fact]
@@ -183,25 +183,18 @@ public class EasyTierConfigBuilderTests
     }
 
     [Fact]
-    public async Task RoomLocked_WithoutAclSecret_OmitsAclSection()
+    public async Task RoomLocked_WithoutAclSecret_FailsClosed()
     {
-        // Caller forgot to generate/forward a secret: builder must NOT emit a
-        // half-configured ACL block (that would break easytier-core startup).
-        // The client-side RoomLocked gate in MainViewModel still blocks this
-        // scenario from reaching easytier-core, but the builder itself stays
-        // fail-safe: no secret, no ACL.
+        // A requested lock must never silently become an unlocked room.
         var advanced = new AdvancedOptions { RoomLocked = true };
-        var toml = await BuildTomlForRoomAsync(
-            new RoomOptions { RoomId = "ABC12345" }, advanced);
-
-        Assert.DoesNotContain("[acl.acl_v1", toml);
-        Assert.DoesNotContain("group_secret", toml);
+        await Assert.ThrowsAsync<ArgumentException>(() => BuildTomlForRoomAsync(
+            new RoomOptions { RoomId = "ABC12345" }, advanced));
     }
 
     [Fact]
-    public async Task RoomUnlocked_NoAclSection()
+    public async Task RoomUnlocked_GeneralLan_DoesNotRequireGroupAcl()
     {
-        var advanced = new AdvancedOptions { RoomLocked = false };
+        var advanced = new AdvancedOptions { RoomLocked = false, UseLanMode = true };
         var toml = await BuildTomlForRoomAsync(
             new RoomOptions { RoomId = "ABC12345", AclSecret = "ignored" }, advanced);
 
