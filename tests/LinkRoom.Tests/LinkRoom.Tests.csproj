@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="..\IsolatedPaths.cs" Link="IsolatedPaths.cs" />
   </ItemGroup>
 
 </Project>

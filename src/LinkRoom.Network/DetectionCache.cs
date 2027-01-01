@@ -44,6 +44,7 @@ public sealed class DetectionCache
 
         var snapshot = await _service.CaptureAsync(ct);
 
+        ct.ThrowIfCancellationRequested();
         lock (_lock)
         {
             _cached = snapshot;

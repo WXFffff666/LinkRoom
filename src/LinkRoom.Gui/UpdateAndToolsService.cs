@@ -215,7 +215,7 @@ internal sealed class UpdateAndToolsService
         _vm.DetectedGames = hits;
         _vm.GameDetectResult = hits.Count == 0
             ? "未检测到运行中的游戏"
-            : $"检测到 {hits.Count} 个游戏，点击下方游戏名一键开房";
+            : $"找到 {hits.Count} 个候选项。请对照游戏内地址选择端口；只保存提示，不开放端口";
         _vm.L(hits.Count == 0
             ? "游戏检测: 未检测到运行中的游戏"
             : $"游戏检测: {string.Join("、", hits.Select(h => $"{h.GameName}({h.ProcessName}.exe)"))}");

@@ -1,112 +1,40 @@
-# fetch-easytier.ps1
-# Downloads and validates EasyTier Windows x86_64 binaries for LinkRoom.
-# Usage: .\tools\fetch-easytier.ps1 [-Version "v2.6.4"] [-OutputDir "src\LinkRoom.Core\Assets\easytier"]
-
-param(
-    [string]$Version = "v2.6.4",
-    [string]$OutputDir = "src\LinkRoom.Core\Assets\easytier"
+# Fetch an official release. No administrator access or changes to global toolchains.
+[CmdletBinding()] param(
+    [string]$Version = 'v2.7.2',
+    [string]$OutputDir = 'src\LinkRoom.Core\Assets\easytier',
+    [string]$ArchiveSha256
 )
-
-$ErrorActionPreference = "Stop"
-
-$Arch = "x86_64"
-$BaseUrl = "https://github.com/EasyTier/EasyTier/releases/download"
-$ZipName = "easytier-windows-$Arch-$Version.zip"
-$DownloadUrl = "$BaseUrl/$Version/$ZipName"
-
-# Required files that MUST be present after extraction
-$RequiredFiles = @(
-    "easytier-core.exe",
-    "easytier-cli.exe",
-    "easytier-web.exe",
-    "easytier-web-embed.exe",
-    "wintun.dll",
-    "Packet.dll",
-    "WinDivert64.sys"
-)
-
-$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$RepoRoot = Resolve-Path "$ScriptDir\.."
-$TargetDir = Join-Path $RepoRoot $OutputDir
-$TempZip = Join-Path ([System.IO.Path]::GetTempPath()) $ZipName
-$TempExtract = Join-Path ([System.IO.Path]::GetTempPath()) "easytier-extract-$PID"
-
-Write-Host "=== LinkRoom EasyTier Fetch Script ===" -ForegroundColor Cyan
-Write-Host "Version : $Version"
-Write-Host "Arch    : $Arch"
-Write-Host "Source  : $DownloadUrl"
-Write-Host "Target  : $TargetDir"
-Write-Host ""
-
-# Step 1: Download
-Write-Host "[1/4] Downloading $ZipName ..." -ForegroundColor Yellow
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+if ($Version -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid release tag.' }
+if (!$ArchiveSha256 -and $Version -eq 'v2.7.2') {
+    $ArchiveSha256 = 'db80fa6721df18cd2a11df9a9ee5061fc39d6ce2ffca005f213eb2b5d9c8bc95'
+}
+if ($ArchiveSha256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Supply a verified upstream archive SHA256 for this version.' }
+$root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$target = [IO.Path]::GetFullPath((Join-Path $root $OutputDir))
+if (!$target.StartsWith($root + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) {throw 'Target must be inside the repository.'}
+$temp = Join-Path ([IO.Path]::GetTempPath()) ('linkroom-fetch-' + [guid]::NewGuid().ToString('N'))
+[void](New-Item -ItemType Directory -Path $temp)
 try {
-    $ProgressPreference = 'SilentlyContinue'
-    Invoke-WebRequest -Uri $DownloadUrl -OutFile $TempZip -UseBasicParsing
-    $fileSize = (Get-Item $TempZip).Length
-    Write-Host "       Downloaded $($fileSize / 1MB) MB" -ForegroundColor Green
+    $zip = Join-Path $temp 'upstream.zip'
+    $name = "easytier-windows-x86_64-$Version.zip"
+    Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/EasyTier/EasyTier/releases/download/$Version/$name" -OutFile $zip
+    if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $ArchiveSha256) {throw 'Archive checksum mismatch; files have not been installed.'}
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $pkg = [IO.Compression.ZipFile]::OpenRead($zip)
+    try {
+        $files = @('easytier-core.exe','easytier-cli.exe','easytier-web.exe','easytier-web-embed.exe','wintun.dll','WinDivert64.sys')
+        foreach ($f in $files) {
+            $entry = @($pkg.Entries | Where-Object { $_.Name -ceq $f })
+            if ($entry.Count -ne 1 -or $entry[0].Length -le 0) {throw "Missing or ambiguous upstream file: $f"}
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry[0], (Join-Path $temp $f))
+        }
+        [void](New-Item -Type Directory -Force -Path $target)
+        foreach ($f in $files) { Copy-Item -LiteralPath (Join-Path $temp $f) -Destination (Join-Path $target $f) -Force }
+    } finally { $pkg.Dispose() }
+    Write-Output "Verified $Version, installed $($files.Count) files."
+} finally {
+    $safe = [IO.Path]::GetFullPath($temp)
+    if ([IO.Path]::GetDirectoryName($safe).TrimEnd('\') -eq [IO.Path]::GetTempPath().TrimEnd('\') -and [IO.Path]::GetFileName($safe) -match '^linkroom-fetch-[a-f0-9]{32}$') { Remove-Item -LiteralPath $safe -Recurse -Force }
 }
-catch {
-    Write-Error "Failed to download from $DownloadUrl : $_"
-    exit 1
-}
-
-# Step 2: Extract
-Write-Host "[2/4] Extracting ..." -ForegroundColor Yellow
-try {
-    if (Test-Path $TempExtract) { Remove-Item -Recurse -Force $TempExtract }
-    Expand-Archive -Path $TempZip -DestinationPath $TempExtract -Force
-    Write-Host "       Extracted to $TempExtract" -ForegroundColor Green
-}
-catch {
-    Remove-Item $TempZip -ErrorAction SilentlyContinue
-    Write-Error "Failed to extract: $_"
-    exit 1
-}
-
-# Step 3: Locate files (handle possible subdirectory in zip)
-Write-Host "[3/4] Locating required files ..." -ForegroundColor Yellow
-$extractRoot = $TempExtract
-$subDirs = Get-ChildItem -Path $TempExtract -Directory
-if ($subDirs.Count -eq 1) {
-    $extractRoot = $subDirs[0].FullName
-    Write-Host "       Files found inside subdirectory: $($subDirs[0].Name)" -ForegroundColor Gray
-}
-
-$missing = @()
-foreach ($file in $RequiredFiles) {
-    $found = Get-ChildItem -Path $extractRoot -Filter $file -Recurse
-    if (-not $found) {
-        $missing += $file
-    }
-}
-if ($missing.Count -gt 0) {
-    Write-Error "Missing required files: $($missing -join ', ')"
-    Remove-Item $TempZip -ErrorAction SilentlyContinue
-    Remove-Item -Recurse -Force $TempExtract -ErrorAction SilentlyContinue
-    exit 1
-}
-Write-Host "       All $($RequiredFiles.Count) required files present" -ForegroundColor Green
-
-# Step 4: Copy to target (overwrite existing)
-Write-Host "[4/4] Copying to $OutputDir ..." -ForegroundColor Yellow
-if (-not (Test-Path $TargetDir)) {
-    New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
-}
-# Remove old files to ensure clean state
-Get-ChildItem -Path $TargetDir -File | Remove-Item -Force
-# Copy new files
-foreach ($file in $RequiredFiles) {
-    $src = Get-ChildItem -Path $extractRoot -Filter $file -Recurse | Select-Object -First 1
-    Copy-Item -Path $src.FullName -Destination $TargetDir -Force
-    Write-Host "       Copied: $file" -ForegroundColor Gray
-}
-
-# Cleanup
-Remove-Item $TempZip -ErrorAction SilentlyContinue
-Remove-Item -Recurse -Force $TempExtract -ErrorAction SilentlyContinue
-
-Write-Host ""
-Write-Host "=== Fetch complete! ===" -ForegroundColor Cyan
-Write-Host "Files placed in: $TargetDir" -ForegroundColor White
-Get-ChildItem $TargetDir | ForEach-Object { Write-Host "  $($_.Name) ($($_.Length) bytes)" }

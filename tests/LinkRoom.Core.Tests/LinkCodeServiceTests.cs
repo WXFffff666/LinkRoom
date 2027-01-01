@@ -3,6 +3,20 @@ namespace LinkRoom.Core.Tests;
 public class LinkCodeServiceTests
 {
     [Fact]
+    public void FullLockedInviteAndMultilineClipboardRemainJoinable()
+    {
+        var secret = new string('a', 64);
+        var link = LinkCodeService.Encode("GameRoom", "fixture", 25565, secret);
+        var clipboard = LinkCodeService.ToClipboardText("GameRoom", "fixture", 25565, secret);
+        Assert.True(link.Length > 64);
+        Assert.True(LinkCodeService.CanJoin(link));
+        Assert.True(LinkCodeService.CanJoin(clipboard));
+        Assert.Equal(LinkCodeService.Decode(link), LinkCodeService.Decode(clipboard));
+        Assert.False(LinkCodeService.CanJoin(new string('x', 65)));
+        Assert.False(LinkCodeService.CanJoin(new string('x', 4097)));
+    }
+
+    [Fact]
     public void Encode_RoomOnly_ProducesLinkroomUrl()
     {
         Assert.Equal("linkroom://link/ROOM123", LinkCodeService.Encode("ROOM123"));

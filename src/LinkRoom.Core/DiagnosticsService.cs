@@ -53,7 +53,10 @@ public sealed class DiagnosticsService
             var entry = zip.CreateEntry($"logs/{Path.GetFileName(log)}");
             await using var es = entry.Open();
             await using var ls = File.OpenRead(log);
-            await ls.CopyToAsync(es, ct);
+            using var reader = new StreamReader(ls);
+            using var writer = new StreamWriter(es);
+            while (await reader.ReadLineAsync(ct) is { } line)
+                await writer.WriteLineAsync(SettingsService.SanitizeLog(line));
         }
 
         return zipPath;
@@ -66,8 +69,17 @@ public sealed class DiagnosticsService
         {
             if (File.Exists(_settings.SettingsPath))
             {
-                var lines = File.ReadAllLines(_settings.SettingsPath);
-                return string.Join(Environment.NewLine, lines.Select(SettingsService.SanitizeLog));
+                var obj = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(_settings.SettingsPath))?.AsObject();
+                if (obj == null) return "{}";
+                foreach (var key in obj.Select(k => k.Key).ToArray())
+                {
+                    if (key.Contains("secret", StringComparison.OrdinalIgnoreCase) || key.Contains("password", StringComparison.OrdinalIgnoreCase) ||
+                        key.Equals("RoomHistory", StringComparison.OrdinalIgnoreCase) || key.Equals("LastRoomId", StringComparison.OrdinalIgnoreCase))
+                        obj[key] = "[REDACTED]";
+                    else if (obj[key] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var text))
+                        obj[key] = SettingsService.SanitizeLog(text);
+                }
+                return obj.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
             }
         }
         catch { /* fall through to model serialization */ }

@@ -6,11 +6,13 @@ namespace LinkRoom.Core;
 public static class AppPaths
 {
     public const string DataFolderName = "LinkRoomData";
-    public const string EasyTierVersion = "2.6.4";
+    public const string EasyTierVersion = "2.7.2";
     public const string DefaultSharedNode = "tcp://public.easytier.top:11010";
 
     static string? _exeDir;
     static bool? _portable;
+
+    internal static void UseIsolatedDirectoryForTests(string dir) { _exeDir = Path.GetFullPath(dir); _portable = true; }
 
     public static string ExeDirectory
     {

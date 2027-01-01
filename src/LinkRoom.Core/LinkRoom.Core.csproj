@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="LinkRoom.Core.Tests" />
+    <InternalsVisibleTo Include="LinkRoom.Tests" />
   </ItemGroup>
 
 </Project>

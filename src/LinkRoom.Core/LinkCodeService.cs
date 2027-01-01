@@ -22,9 +22,22 @@ public static class LinkCodeService
         return sb.ToString();
     }
 
+    // A complete lock-bearing invitation is longer than a raw room name.
+    public static bool CanJoin(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input) || input.Length > 4096) return false;
+        var value = Decode(input);
+        return !value.RoomId.Any(char.IsControl) && ConfigValidator.ValidateRoomId(value.RoomId).Ok;
+    }
+
     public static (string RoomId, string? Password, int? Port, string? LockSecret) Decode(string input)
     {
         input = input.Trim();
+        if (input.StartsWith("LinkRoom 联机", StringComparison.Ordinal) && input.Contains('\n'))
+        {
+            var line = input.Split('\n').Select(s => s.Trim()).FirstOrDefault(s => s.StartsWith("链接: linkroom://", StringComparison.OrdinalIgnoreCase));
+            if (line != null) input = line["链接: ".Length..];
+        }
         if (input.StartsWith($"{Scheme}://", StringComparison.OrdinalIgnoreCase))
         {
             // Parse manually instead of via new Uri(...).Host, which would

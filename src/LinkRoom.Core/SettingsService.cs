@@ -93,6 +93,11 @@ public sealed class SettingsService
 
     public static string SanitizeLog(string line)
     {
+        // Do not try to parse untrusted/escaped engine config dumps. A secret may
+        // contain whitespace, and a link may contain both a password and a lock token.
+        if (new[] { "network_secret", "network-secret", "local_private_key", "group_secret", "linkroom://", "RoomLockSecrets" }
+            .Any(t => line.Contains(t, StringComparison.OrdinalIgnoreCase)))
+            return "[REDACTED]";
         line = SecretRegex.Replace(line, m =>
         {
             if (m.Groups[1].Success) return m.Groups[1].Value + "[REDACTED]";
@@ -109,6 +114,7 @@ public sealed record AppSettings
     public string? LastRoomId { get; set; }
     public List<string>? RoomHistory { get; set; }
     public bool IsSharedNodeEnabled { get; set; }
+    public string? BootstrapIp { get; set; }
     public string? SharedNodeUrls { get; set; } = AppPaths.DefaultSharedNode;
     public string LogLevel { get; set; } = "Info";
     public bool IsUpnpDisabled { get; set; } = true;
@@ -162,6 +168,7 @@ public sealed record AppSettings
 public record AdvancedOptions
 {
     public bool IsSharedNodeEnabled { get; init; }
+    public string? BootstrapIp { get; init; }
     public string? SharedNodeUrls { get; init; }
     public string? LogLevel { get; init; } = "Info";
     public bool IsUpnpDisabled { get; init; } = true;
@@ -194,4 +201,5 @@ public record RoomOptions
     /// <c>src/LinkRoom.Core/SPIKE-ACL.md</c> and README "房间锁定" section.
     /// </summary>
     public string? AclSecret { get; init; }
+    public IReadOnlyList<GameEntrance> GameEntrances { get; init; } = [];
 }

@@ -9,6 +9,7 @@ namespace LinkRoom.Tests;
 /// resources (this project references src/LinkRoom directly). State is isolated
 /// under the test host's LinkRoomData/ and cleaned up after each test.
 /// </summary>
+[Collection("Runtime")]
 public class RuntimeAssetExtractorTests : IDisposable
 {
     public RuntimeAssetExtractorTests()
@@ -36,6 +37,18 @@ public class RuntimeAssetExtractorTests : IDisposable
             .GetManifestResourceStream($"easytier.{assetName}");
         Assert.NotNull(s);
         return s!.Length;
+    }
+
+    [Fact]
+    public void SameSizeChangeWithOriginalEtag_IsRepaired()
+    {
+        var dir = RuntimeAssetExtractor.EnsureExtracted();
+        var asset = Path.Combine(dir, "wintun.dll");
+        var good = File.ReadAllBytes(asset);
+        var changed = (byte[])good.Clone(); changed[^1] ^= 1;
+        File.WriteAllBytes(asset, changed);
+        RuntimeAssetExtractor.EnsureExtracted();
+        Assert.Equal(good, File.ReadAllBytes(asset));
     }
 
     [Fact]
@@ -109,7 +122,8 @@ public class RuntimeAssetExtractorTests : IDisposable
         Assert.StartsWith("LinkRoom.Runtime.Etag v1", lines[0]);
 
         var assets = lines.Skip(1).Select(l => l.TrimEnd('\r').Split('\t')).ToList();
-        Assert.Equal(7, assets.Count);
+        Assert.Equal(6, assets.Count);
+        Assert.Null(typeof(RuntimeAssetExtractor).Assembly.GetManifestResourceStream("easytier.Packet.dll"));
         foreach (var parts in assets)
         {
             Assert.Equal(EmbeddedLength(parts[0]), long.Parse(parts[1]));

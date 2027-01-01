@@ -2,7 +2,13 @@
 
 Windows 便携式 P2P 游戏联机工具。单 exe 发布，数据存储在 exe 同目录 `LinkRoomData/`。
 
-**当前版本：v1.17.1**
+**当前版本：[v1.18.0](https://github.com/WXFffff666/LinkRoom/releases/tag/v1.18.0) · Windows x64 · EasyTier 2.7.2**
+
+**第一次联机先看：[校园网 / 双 NAT 操作指南](docs/CAMPUS-PLAY.md)。** 房主按实际游戏端口开房 → 分享完整邀请 → 客人选房主和 TCP/UDP → 游戏连 `127.0.0.1:显示的端口`。可用时 P2P；双方都不能入站时需要共同可达的授权节点。
+
+主程序是自包含单 EXE，不用安装 .NET。引擎在**全新 Windows** 上仍需[官方 Npcap](https://npcap.com/#download)；本软件不内置或静默安装它。已有兼容运行库可复用。
+
+本版[验收记录](docs/ACCEPTANCE-1.18.0.md)列出了真实跑通的路径和哪些场景尚未实测。
 
 ## 多语言（i18n）
 
@@ -19,7 +25,7 @@ Windows 便携式 P2P 游戏联机工具。单 exe 发布，数据存储在 exe 
 - **短链分享** — 短码 + 完整联机链接，一键复制
 - **双模式** — 轻量模式（无虚拟网卡）/ LAN 模式（虚拟网卡 + UDP 广播，MC 自动发现）
 - **NAT 检测** — 并发 STUN 探测，支持自定义/远程 STUN 列表
-- **共享节点中继** — 默认 `tcp://public.easytier.top:11010`
+- **共享节点中继** — 默认关闭；可填授权自有节点，历史默认候选为 `tcp://public.easytier.top:11010`
 - **安全模式（E2EE）** — 默认开启：节点间独立协商加密密钥，中继也无法解密；可填写共享节点公钥锁定其身份（`peer_public_key`，填写后连接错误节点会被拒绝）。**注意：同一网络内所有节点必须一致开启安全模式（并保持相同版本），否则安全节点会拒绝未开启安全模式的节点**。公钥留空 = 仅加密、不验证共享节点身份（官方公共节点未发布固定公钥）。详见 `src/LinkRoom.Core/SPIKE-SECUREMODE.md`
 - **UPnP** — 对称型 NAT 可启用端口映射（设置中可配置）
 - **IPv6-only / SOCKS5** — 高级网络选项（设置页）
@@ -40,7 +46,7 @@ Windows 便携式 P2P 游戏联机工具。单 exe 发布，数据存储在 exe 
 
 - **房间历史** — 最近 5 个房间快速重连
 - **房间锁定** — 房主可锁定房间（**服务端强制** + 客户端提示，EasyTier ACL `default_action=2` 拒绝非房主成员）。启用时 host 会在生成的 EasyTier 配置中追加 `[acl.acl_v1]` 段（默认拒绝 + 单一允许规则 `source_groups=["room-owner"]`），并把 256-bit `group_secret` 编码进 `linkroom://` 分享链接的 `lock=...` 参数。客人必须使用该链接加入（`EasyTierConfigBuilder` 会自动把同 secret 写进自己的 TOML），否则 host 的入站链会丢弃连接。**配置一致性要求**：所有节点必须一致开启并携带同一 `group_secret`（锁定由服务端 ACL 强制执行，非仅客户端提示），否则 EasyTier 组校验失败。**新成员**在 host 开关锁定后需要重新生成链接并重连（secret 随每次开启轮换）。详见 `src/LinkRoom.Core/SPIKE-ACL.md`。
-- **游戏自动检测 + 一键开房** — 扫描本机已知游戏进程（MC 等），命中后一键以对应游戏端口创建房间
+- **游戏端口识别** — 读取本机已知游戏的实际 TCP/UDP 端口与 PID，支持随机端口和手动填写；选定后用于本次邀请和轻量模式准入规则
 - **Peer 列表** — 显示 NAT / 延迟 / cost，支持 Ping 全部
 - **密码强度提示** — 实时评估密码安全性
 - **配置导入/导出** — `.linkroom.json` 格式备份与恢复设置
@@ -83,7 +89,7 @@ LinkRoom 会从 GitHub Releases 拉取最新版本：
 2. 双击运行，首次启动会弹出向导
 3. **创建房间**：点击「创建房间」→ 分享房间号 / 二维码 / 联机链接
 4. **加入房间**：输入房间号或粘贴 `linkroom://` 链接 →「加入房间」
-5. 连接成功后，复制虚拟 IP 给好友，或在 MC 等游戏中直接 LAN 发现（LAN 模式）
+5. 轻量模式：客人选房主与游戏协议，创建回环入口，然后在游戏连接界面填写面板给出的地址。LAN 模式才使用虚拟 IP 或游戏自身的局域网发现。
 
 > LAN 模式需要**管理员权限**（右键 exe → 以管理员运行）。
 
@@ -108,7 +114,7 @@ LinkRoom.exe --minimized
 ```
 LinkRoom.exe
 LinkRoomData/
-├── runtime/2.6.4/    EasyTier 核心（wintun.dll 等）
+├── runtime/2.7.2/    EasyTier 核心（wintun.dll 等）
 ├── config/           设置、STUN 缓存
 ├── logs/             滚动日志
 ├── temp/             临时 EasyTier 配置
@@ -117,7 +123,7 @@ LinkRoomData/
 └── plugins/          游戏插件 JSON
 ```
 
-便携模式下以上目录位于 exe 同目录；关闭便携模式则使用 `%LocalAppData%\LinkRoom\`。
+便携模式下以上目录位于 exe 同目录；关闭便携模式则使用 `%LocalAppData%\LinkRoom`。
 
 ## 构建
 
@@ -140,6 +146,13 @@ git tag v1.17.0 && git push origin v1.17.0
 详见 [docs/RELEASE.md](docs/RELEASE.md)
 
 ## 版本历史
+
+### v1.18.0
+
+- 校园网：双 NAT 保留 TCP/UDP 候选；直连与实际中继状态区分，不把本机记录算作 P2P。可信节点新增绑定公钥的备用 IP，不动系统 DNS。
+- 游戏：按 Windows 本机进程归属识别实际端口；轻量模式以只读配置建立客人回环入口，房主仅开放确认的游戏端口和聊天。
+- 修复：启动等待引擎确实占有本实例 RPC 端口后才删除临时文件；不按进程名终止其他 EasyTier；修复配置层级、虚拟 IP 字段及锁定邀请传递。
+- 供应链与隐私：固定下载包哈希，逐项校验六个内嵌文件；Npcap 不再随包分发；诊断导出清除房间锁、密码与私钥；载入设置不改开机启动项。源代码、测试和发布流程见 [发布指南](docs/RELEASE.md)。
 
 ### v1.17.1
 

@@ -30,6 +30,7 @@ internal sealed class RoomSessionService
     {
         try
         {
+            _vm.IsHostMode = true;
             var id = GenId();
             var pw = _vm.Window?.GetCreatePassword() ?? "";
             if (string.IsNullOrEmpty(pw)) { pw = GenPw(); _vm.Window?.SetPasswordText(pw); }
@@ -43,7 +44,7 @@ internal sealed class RoomSessionService
             // re-uses the same secret across reconnects (otherwise the lock
             // would rotate and previously-joined guests would be denied).
             var lockSecret = _vm.RoomLocked ? GenLockSecret() : null;
-            if (lockSecret != null) _vm.LockSecret = lockSecret;
+            _vm.LockSecret = lockSecret;
             var link = LinkCodeService.Encode(id, pw, _vm.GamePortHint, lockSecret);
             _vm.ShortLinkText = ShortLinkService.FormatShare(id, pw, _vm.GamePortHint);
             _vm.Window?.ShowCreatedRoom(id, link, link);
@@ -69,10 +70,11 @@ internal sealed class RoomSessionService
     {
         try
         {
+            _vm.IsHostMode = false;
             var decoded = LinkCodeService.Decode(_vm.RoomId.Trim());
             var rid = decoded.RoomId;
             if (!string.IsNullOrEmpty(decoded.Password)) _vm.Password = decoded.Password;
-            if (decoded.Port is > 0) _vm.GamePortHint = decoded.Port;
+            _vm.GamePortHint = decoded.Port is > 0 ? decoded.Port : null;
             _vm.RoomId = rid;
             // The share link may carry a `lock=` query param (set by the host
             // when the room is locked). Forward it to EasyTierConfigBuilder so
@@ -97,11 +99,13 @@ internal sealed class RoomSessionService
         await _vm.Chat.StopAsync();
         _sm.UserDisconnect();
         await _proc.StopAsync();
-        EasyTierProcessService.KillOrphanProcesses();
         _vm.IsRelayMode = false;
         _vm.ConnectionQuality = "";
         _vm.TrafficRateText = "";
         _vm.PortForwardHint = "";
+        _vm.ForwardTarget = null;
+        _vm.ForwardTargets.Clear();
+        _vm.ForwardStatus = "";
         _vm.PathDiagram = "";
         _vm.StatusText = "已断开";
         _vm.StatusDetail = "";

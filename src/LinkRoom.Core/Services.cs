@@ -39,12 +39,12 @@ public sealed class WebPanelService
     public Process? Launch(int port = 15888)
     {
         if (!IsAvailable) return null;
-        return Process.Start(new ProcessStartInfo
+        return Process.Start(NpcapRuntime.Prepare(new ProcessStartInfo
         {
             FileName = _webEmbedPath,
             Arguments = $"--rpc-portal 127.0.0.1:{port}",
-            UseShellExecute = true,
-        });
+            UseShellExecute = false, CreateNoWindow = true,
+        }));
     }
 
     public void OpenInBrowser(int port = 15888) =>
@@ -55,13 +55,14 @@ public static class CliRunner
 {
     public sealed record CliOptions(
         bool Create, bool Join, string? RoomId, string? Password,
-        bool Headless, bool Minimized, bool LanMode, bool SharedNode);
+        bool Headless, bool Minimized, bool LanMode, bool SharedNode)
+    { public string? Invitation { get; init; } }
 
     public static CliOptions? Parse(string[] args)
     {
         if (args.Length == 0) return null;
         bool create = false, join = false, headless = false, minimized = false, lan = false, shared = false;
-        string? room = null, pass = null;
+        string? room = null, pass = null, invitation = null;
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -85,12 +86,10 @@ public static class CliRunner
                 default:
                     if (a.StartsWith("linkroom://", StringComparison.OrdinalIgnoreCase) || a.Contains(':'))
                     {
-                        var decoded = LinkCodeService.Decode(args[i]);
+                        invitation = args[i];
+                        var decoded = LinkCodeService.Decode(invitation);
                         room = decoded.RoomId;
                         pass ??= decoded.Password;
-                        // CLI join doesn't carry the lock secret to the headless
-                        // core process — headless users must use the GUI or set
-                        // the secret in their own config if they need ACL.
                         join = true;
                     }
                     else if (room == null && a.Length >= 3) room = args[i];
@@ -100,7 +99,7 @@ public static class CliRunner
 
         if (!create && !join && room != null) join = true;
         if (!create && !join) return minimized ? new CliOptions(false, false, null, null, false, true, lan, shared) : null;
-        return new CliOptions(create, join, room, pass, headless, minimized, lan, shared);
+        return new CliOptions(create, join, room, pass, headless, minimized, lan, shared) { Invitation = invitation };
     }
 }
 

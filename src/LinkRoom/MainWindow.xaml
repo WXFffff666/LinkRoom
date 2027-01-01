@@ -131,6 +131,15 @@
                                 Command="{Binding SpeedTestCommand}"/>
                     </StackPanel>
                     <TextBlock Text="{Binding PortForwardHint}" FontSize="10" Foreground="{DynamicResource BrandBlue}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                    <Expander Header="{x:Static res:Strings.GameForwardHeader}" Margin="0,6,0,0">
+                        <StackPanel Margin="4">
+                            <TextBlock Text="{x:Static res:Strings.GameForwardHelp}" TextWrapping="Wrap" Margin="0,2,0,5"/>
+                            <ComboBox ItemsSource="{Binding ForwardTargets}" SelectedItem="{Binding ForwardTarget}" DisplayMemberPath="Display"/>
+                            <CheckBox Content="UDP (TCP = default)" IsChecked="{Binding ForwardUdp}" Margin="0,5"/>
+                            <Button Content="{x:Static res:Strings.GameForwardApply}" Command="{Binding ForwardGameCommand}" HorizontalAlignment="Left" Padding="8,3"/>
+                            <TextBlock Text="{Binding ForwardStatus}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                        </StackPanel>
+                    </Expander>
                     <TextBlock Text="{Binding PathDiagram}" FontSize="9" Foreground="{DynamicResource TextSecondary}" FontFamily="Consolas"
                                Margin="0,6,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
@@ -140,6 +149,8 @@
             <Border Style="{StaticResource SectionCardStyle}" Background="{DynamicResource InfoTintBrush}"
                     BorderThickness="0" Margin="0,12,0,0">
                 <StackPanel>
+                    <TextBlock Text="{x:Static res:Strings.HostGamePortHelp}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                    <TextBox Text="{Binding GamePortHint, UpdateSourceTrigger=LostFocus, TargetNullValue=\'\'}" ToolTip="1024–65535" MaxLength="5" MinWidth="90" HorizontalAlignment="Left" Padding="6,3" Margin="0,0,0,6"/>
                     <Button Content="{x:Static res:Strings.MainDetectGameButton}" Height="30" FontSize="12" Padding="12,0"
                             HorizontalAlignment="Left" Command="{Binding DetectGameCommand}"/>
                     <TextBlock Text="{Binding GameDetectResult}" FontSize="10" Foreground="{DynamicResource BrandBlue}"
@@ -185,6 +196,9 @@
                 </Expander>
             </Border>
 
+            <Button Content="{x:Static res:Strings.NpcapInstallHelp}" Command="{Binding OpenNpcapPageCommand}"
+                    Visibility="{Binding NeedsNpcap, Converter={StaticResource BooleanToVisibilityConverter}}"
+                    HorizontalAlignment="Center" Margin="0,6" Padding="10,4"/>
             <TextBlock Text="{Binding StatusText}" FontSize="12" Foreground="{DynamicResource TextTertiary}" HorizontalAlignment="Center"
                        Margin="0,12,0,0" TextWrapping="Wrap" TextAlignment="Center"/>
 

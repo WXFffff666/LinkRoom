@@ -60,6 +60,8 @@
                     <TextBlock Text="{x:Static res:Strings.SettingsSecureKeyHint}"
                                Style="{StaticResource SettingsHintStyle}" Margin="0,0,0,8"/>
 
+                    <TextBlock Text="{x:Static res:Strings.SettingsBootstrapIp}" Style="{StaticResource SettingsHintStyle}" TextWrapping="Wrap"/>
+                    <TextBox Padding="8,6" Text="{Binding BootstrapIp, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding IsSharedNodeEnabled}" BorderBrush="{DynamicResource NeutralBorder}" Margin="0,0,0,6"/>
                     <TextBlock Text="{x:Static res:Strings.SettingsStunServers}" Style="{StaticResource SettingsSectionTitleStyle}"/>
                     <TextBox Padding="8,6" Text="{Binding CustomStunServers}" BorderBrush="{DynamicResource NeutralBorder}"
                              ToolTip="{x:Static res:Strings.SettingsStunTip}" Margin="0,0,0,4"/>

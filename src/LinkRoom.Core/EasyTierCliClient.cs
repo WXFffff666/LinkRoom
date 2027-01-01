@@ -15,6 +15,7 @@ public sealed class EasyTierCliClient
     private readonly string _easytierCliPath;
     private readonly string _rpcPortal;
     private readonly ILogger<EasyTierCliClient> _logger;
+    private readonly Func<ProcessStartInfo, ProcessStartInfo> _prepare;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -26,7 +27,11 @@ public sealed class EasyTierCliClient
     private const int MaxOutputChars = 10 * 1024 * 1024; // 10 MB cap, enforced while streaming
 
     public EasyTierCliClient(string easytierCliPath, string rpcPortal, ILogger<EasyTierCliClient> logger)
+        : this(easytierCliPath, rpcPortal, logger, NpcapRuntime.Prepare) { }
+
+    internal EasyTierCliClient(string easytierCliPath, string rpcPortal, ILogger<EasyTierCliClient> logger, Func<ProcessStartInfo,ProcessStartInfo> prepare)
     {
+        _prepare = prepare;
         _easytierCliPath = easytierCliPath;
         _rpcPortal = rpcPortal;
         _logger = logger;
@@ -79,6 +84,30 @@ public sealed class EasyTierCliClient
         return null;
     }
 
+    public async Task<GameEntrance> PlanLocalGamePortAsync(string target, int gamePort, string protocol, CancellationToken ct = default)
+    {
+        if (!GameForwardTarget.IsGamePort(gamePort) || protocol is not ("tcp" or "udp"))
+            throw new ArgumentException("请选择有效的非管理游戏端口和 TCP / UDP。");
+        // Recheck against live membership; never forward to a typed LAN address or stale dropdown item.
+        var valid = (await GetPeersAsync(ct)).Select(GameForwardTarget.FromPeer).Any(t => t != null && t.Ip == target);
+        if (!valid) throw new InvalidOperationException("该成员未连接到当前房间。");
+        // A local game may already own the default port. Ask Windows for a free
+        // loopback port in that case; never terminate or replace the existing owner.
+        int Pick(int preferred)
+        {
+            using var sock = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork,
+                protocol == "tcp" ? System.Net.Sockets.SocketType.Stream : System.Net.Sockets.SocketType.Dgram,
+                protocol == "tcp" ? System.Net.Sockets.ProtocolType.Tcp : System.Net.Sockets.ProtocolType.Udp);
+            sock.ExclusiveAddressUse = true;
+            sock.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, preferred));
+            return ((System.Net.IPEndPoint)sock.LocalEndPoint!).Port;
+        }
+        int local;
+        try { local = Pick(gamePort); }
+        catch (System.Net.Sockets.SocketException) { local = Pick(0); }
+        return new GameEntrance(target,gamePort,local,protocol);
+    }
+
     private async Task<string> RunCliAsync(string subcommand, CancellationToken ct)
     {
         if (!File.Exists(_easytierCliPath))
@@ -100,7 +129,7 @@ public sealed class EasyTierCliClient
             StandardOutputEncoding = System.Text.Encoding.UTF8,
         };
 
-        using var process = new Process { StartInfo = psi };
+        using var process = new Process { StartInfo = _prepare(psi) };
         var stdout = new System.Text.StringBuilder();
         var stderr = new System.Text.StringBuilder();
 
@@ -127,8 +156,11 @@ public sealed class EasyTierCliClient
 
             if (process.ExitCode != 0)
             {
-                _logger.LogWarning("easytier-cli exited with code {Code}: {Error}", process.ExitCode, stderr.ToString());
-                throw new InvalidOperationException($"easytier-cli failed (exit code {process.ExitCode})");
+                var raw = stderr.Length > 0 ? stderr.ToString() : stdout.ToString();
+                var detail = SettingsService.SanitizeLog(raw).Trim();
+                detail = detail[..Math.Min(detail.Length, 320)];
+                _logger.LogWarning("easytier-cli exited with code {Code}: {Error}", process.ExitCode, detail);
+                throw new InvalidOperationException($"easytier-cli failed (exit code {process.ExitCode}): {detail}");
             }
 
             return stdout.ToString();
@@ -332,15 +364,15 @@ public record NodeInfo
     [JsonPropertyName("hostname")]
     public string? Hostname { get; init; }
 
-    [JsonPropertyName("ipv4")]
+    [JsonPropertyName("ipv4_addr")]
     public string? IPv4 { get; init; }
 
-    [JsonPropertyName("ipv6")]
+    [JsonPropertyName("ipv6_addr")]
     public string? IPv6 { get; init; }
 
     [JsonPropertyName("version")]
     public string? Version { get; init; }
 
-    [JsonPropertyName("instance_id")]
+    [JsonPropertyName("inst_id")]
     public string? InstanceId { get; init; }
 }

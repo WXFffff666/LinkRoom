@@ -36,7 +36,7 @@
   <data name="MainCopyVipButton" xml:space="preserve"><value>复制虚拟 IP</value></data>
   <data name="MainSpeedTestButton" xml:space="preserve"><value>连接测速</value></data>
   <data name="MainDetectGameButton" xml:space="preserve"><value>🎮 检测游戏</value></data>
-  <data name="MainGameTip" xml:space="preserve"><value>点击设置该游戏端口并一键开房</value></data>
+  <data name="MainGameTip" xml:space="preserve"><value>选择这个端口作为房间邀请提示（不改防火墙）</value></data>
   <data name="MainChatHeader" xml:space="preserve"><value>💬 房间聊天</value></data>
   <data name="MainSendButton" xml:space="preserve"><value>发送</value></data>
   <data name="MainCheckUpdateTip" xml:space="preserve"><value>点击检查更新</value></data>
@@ -62,7 +62,7 @@
   <data name="SettingsVipMtuIpv6" xml:space="preserve"><value>虚拟 IP / MTU / IPv6</value></data>
   <data name="SettingsVipTip" xml:space="preserve"><value>留空 DHCP</value></data>
   <data name="SettingsPreferIpv6" xml:space="preserve"><value>优先 IPv6</value></data>
-  <data name="SettingsIpv6Only" xml:space="preserve"><value>仅 IPv6 模式</value></data>
+  <data name="SettingsIpv6Only" xml:space="preserve"><value>仅监听 IPv6 入站（对外连接由节点地址决定）</value></data>
   <data name="SettingsEnableSocks5" xml:space="preserve"><value>启用 SOCKS5 代理</value></data>
   <data name="SettingsSocks5Tip" xml:space="preserve"><value>SOCKS5 端口</value></data>
   <data name="SettingsRoomLocked" xml:space="preserve"><value>锁定房间（仅房主可加入新成员）</value></data>
@@ -147,4 +147,10 @@ Issue 正文已复制到剪贴板，请手动提交。</value></data>
 是=立即更新 | 否=跳过此版本 | 取消=稍后</value></data>
   <data name="MsgUpdateTitle" xml:space="preserve"><value>LinkRoom 更新</value></data>
   <data name="MsgUpdateFailed" xml:space="preserve"><value>更新失败: {0}</value></data>
+  <data name="SettingsBootstrapIp" xml:space="preserve"><value>备用 IP（可选）：仅填同一节点管理员提供的 IP，并锁定公钥。无需修改校园网 DNS。</value></data>
+  <data name="GameForwardHeader" xml:space="preserve"><value>轻量模式 · 本机游戏入口</value></data>
+  <data name="GameForwardHelp" xml:space="preserve"><value>作为客人用含端口的邀请加入；选已确认的房主和游戏协议，只在本机开放该游戏端口。房主可使用 LAN 模式。</value></data>
+  <data name="GameForwardApply" xml:space="preserve"><value>创建本机入口</value></data>
+  <data name="HostGamePortHelp" xml:space="preserve"><value>房主游戏端口 · 先开游戏的局域网房间，在这里输入实际端口，或从下方候选项选择，然后创建房间。</value></data>
+  <data name="NpcapInstallHelp" xml:space="preserve"><value>缺少运行库 · 打开 Npcap 官方下载页</value></data>
 </root>

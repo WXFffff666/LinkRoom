@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Reflection;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -168,7 +168,7 @@ public class EasyTierCliClientTests
     }
 
     private static EasyTierCliClient CreateClient(string mockCliPath)
-        => new(mockCliPath, "127.0.0.1:15888", NullLogger<EasyTierCliClient>.Instance);
+        => new(mockCliPath, "127.0.0.1:15888", NullLogger<EasyTierCliClient>.Instance, psi => psi);
 
     private static Task<string> InvokeRunCliAsync(EasyTierCliClient client)
     {
